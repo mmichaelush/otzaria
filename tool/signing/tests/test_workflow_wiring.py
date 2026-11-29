@@ -81,15 +81,28 @@ class WorkflowWiringTest(unittest.TestCase):
         order = [n for n, _ in steps(block)]
         sign = order.index("Sign the Windows binaries (x64)")
         self.assertLess(order.index("Stamp installed release (x64)"), sign)
+        # everything that goes into the tree (zstd.exe included) is there BEFORE the final
+        # signature, so the signed and verified tree is the packed one (test_windows_components)
+        self.assertLess(order.index("Stage pinned third-party tools (x64)"), sign)
         self.assertLess(sign, order.index("Zip Windows build"))
-        self.assertLess(sign, order.index("Stage zstd for small updates (x64)"))
         self.assertLess(sign, order.index("Generate application file manifest (x64)"))
+        arm = [n for n, _ in steps(self.jobs["build_windows_arm64"])]
+        sign_arm = arm.index("Sign the Windows binaries (ARM64)")
+        self.assertLess(arm.index("Stage pinned third-party tools (ARM64)"), sign_arm)
+        self.assertLess(sign_arm, arm.index("Zip Windows ARM64 build"))
+        self.assertLess(sign_arm, arm.index("Generate application file manifest (ARM64)"))
 
-    def test_the_patched_engine_is_excluded_from_signing(self):
+    def test_the_patched_engine_is_pinned_in_the_verification(self):
+        # flutter_windows.dll is not signed by Otzaria (components.json: class "engine"); the verifier
+        # compares it with the hash the build pinned instead of skipping it.
+        seen = 0
         for name in ("build_windows", "build_windows_arm64"):
             for step_name, body in steps(self.jobs[name]):
                 if step_name.startswith("Sign the Windows binaries"):
-                    self.assertIn("-Exclude flutter_windows.dll", body)
+                    seen += 1
+                    self.assertIn("-EngineSha256 $env:PATCHED_FLUTTER_DLL_SHA256", body)
+                    self.assertNotIn("-AllowUnsigned", body)
+        self.assertEqual(seen, 2)
 
     def test_macos_signs_before_manifest_dmg_and_zip(self):
         order = [n for n, _ in steps(self.jobs["build_macos"])]
