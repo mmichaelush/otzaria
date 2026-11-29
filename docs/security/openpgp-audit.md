@@ -159,7 +159,7 @@ persistedMaxKeyUpdate = max(persistedMaxKeyUpdate, info.keyBundleUpdated);
 מקבל אותו) נראה תקף. אפשר לזהותו רק אם האפליקציה יודעת שקיים ביטול מאוחר יותר: `minimumKeyUpdate` נגדו.
 **המקור של הערך הזה קובע**: ערך מתוך מניפסט חתום על ידי תת-המפתח הנפרץ אינו עוזר (התוקף יחתום ערך נמוך).
 מקורות אמינים: (א) ערך שנשמר בדיסק מהחבילה הטרייה ביותר שנראתה אי פעם (`advanceMonotonic`) — מגן על משתמש
-שכבר ראה את הביטול; (ב) קבוע בקוד האפליקציה (`kMinimumKeyBundleUpdated`) שמועלה בגרסת חירום; (ג) ערוץ
+שכבר ראה את הביטול; (ב) קבוע בקוד האפליקציה (מוצע; אינו קיים עדיין, למשל `kMinimumKeyBundleUpdated`) שמועלה בגרסת חירום; (ג) ערוץ
 אחר (אתר `otzaria.org/security`).
 
 **אינו מוגן:** משתמש שמעולם לא ראה חבילה טרייה, מול תוקף שמחזיק בתת-מפתח הנפרץ וגם שולט בערוץ ההורדה.
@@ -252,8 +252,16 @@ live gpg agreed with Dart on 28 accepted cases
 
 * לפני השינויים: `flutter test test/update/signature` → `00:03 +44: All tests passed!`
 * בדיקות הרגרסיה על הקוד המקורי: `00:01 +6 -18: Some tests failed.`
-* אחרי: __FINAL_LOCAL__
-* CI (`signing_openpgp.yml`, מאגר ה-validation): __CI_RESULT__
+* אחרי, עם gpg חי (Git Bash, gpg 2.4.8): `00:41 +216: All tests passed!`
+* אחרי, ללא gpg ב-PATH (PowerShell), קובץ המטריצה: `00:00 +69 ~1: All tests passed!` עם `Skip: no usable gpg on this machine: the committed verdict table is still checked`
+* CI (`signing_openpgp.yml`, מאגר ה-validation, ריצה https://github.com/mmichaelush/otzaria-signing-validation/actions/runs/46264805860): שלושת הג'ובים `success`.
+  Linux (gpg 2.4.8): `00:12 +216: All tests passed!`; Windows (gpg 2.4.9): `00:20 +216: All tests passed!`;
+  macOS (gpg 2.5.24 בריצה הקודמת): כל הבדיקות עברו, `live gpg agreed with Dart on 28 accepted cases`.
+  ב-Linux נוצרה מטריצה **טרייה** עם ה-gpg של הרץ (66 מקרים, מפתחות חדשים) והוגשה ל-Dart:
+  `matrix: 66 cases, both accept 28, both reject 18, Dart stricter 20, Dart more permissive 0` ו-`00:01 +70: All tests passed!`.
+  הריצה הראשונה נכשלה (Linux: חסרות כותרות GTK לבניית הנכסים הנייטיביים של `super_native_extensions`;
+  Windows: נתיב ארוך בתלות git של `flutter_local_notifications`) — תוקן בשימוש ב-`./.github/actions/setup-flutter`
+  של הריפו וב-`core.longpaths`.
 
 ## 11. סיכונים שנותרו
 
