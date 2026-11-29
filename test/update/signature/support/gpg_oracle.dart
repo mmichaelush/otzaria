@@ -3,17 +3,36 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-/// Null when no usable gpg is on the PATH, else the reason string is empty.
+/// True when a gpg runs here AND can use a fresh temporary home directory (a gpg that cannot,
+/// e.g. because of agent socket path limits, counts as unavailable: the tests skip, they do not
+/// fail on a broken tool installation).
 final bool gpgAvailable = () {
   try {
-    return Process.runSync('gpg', ['--version']).exitCode == 0;
+    if (Process.runSync('gpg', ['--version']).exitCode != 0) return false;
+    final probe = Directory.systemTemp.createTempSync('pgpprobe');
+    try {
+      return Process.runSync('gpg', [
+            '--homedir',
+            _homePath(probe),
+            '--batch',
+            '--no-tty',
+            '--list-keys',
+          ]).exitCode ==
+          0;
+    } finally {
+      try {
+        probe.deleteSync(recursive: true);
+      } on FileSystemException {
+        // ignore
+      }
+    }
   } on ProcessException {
     return false;
   }
 }();
 
 const String gpgSkipReason =
-    'gpg is not installed: the committed verdict table is still checked';
+    'no usable gpg on this machine: the committed verdict table is still checked';
 
 String _homePath(Directory d) {
   final p = d.path.replaceAll('\\', '/');

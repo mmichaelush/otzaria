@@ -34,7 +34,7 @@ printf 'release data for the OpenPGP matrix\n' >"$out/data.bin"
 printf 'release data for the OpenPGP matrix, TAMPERED\n' >"$out/data-tampered.bin"
 printf 'text mode data\r\nwith CRLF lines\r\n' >"$out/data-text.bin"
 
-ftime() { date -u -d "@$1" +%Y%m%dT%H%M%S; }
+ftime() { date -u -d "@$1" +%Y%m%dT%H%M%S 2>/dev/null || date -u -r "$1" +%Y%m%dT%H%M%S; }   # GNU or BSD date
 FAKE=$(ftime "$T0")
 
 mkhome() { mkdir -p "$W/h-$1"; chmod 700 "$W/h-$1"; }
@@ -69,8 +69,11 @@ export_pub() { gpgx "$1" --armor --export "$(primary_of "$1")" >"$2" 2>/dev/null
 # sign <name> <out> <signer-fpr-or-empty> <data-file> [extra gpg args]
 sign() {
   local h=$1 o=$2 u=$3 d=$4; shift 4
-  local ua=(); [ -n "$u" ] && ua=(-u "$u!")
-  gpgx "$h" "$@" --armor --detach-sign "${ua[@]}" --output "$o" "$d" 2>/dev/null
+  if [ -n "$u" ]; then
+    gpgx "$h" "$@" --armor --detach-sign -u "$u!" --output "$o" "$d" 2>/dev/null
+  else
+    gpgx "$h" "$@" --armor --detach-sign --output "$o" "$d" 2>/dev/null
+  fi
 }
 # revoke_subkey <home> <subkey fingerprint> <reason 0-3> : edit-key scripted
 revoke_subkey() {
@@ -191,13 +194,13 @@ emit script-stale-bundle-before-revocation "stale copy of the key from BEFORE th
 # ------------------------------------------------------------------ armor variants
 echo "== armor variants of the script signature"
 sig="$out/script-valid.sig.asc"
-sed 's/$/\r/' "$sig" >"$out/armor-crlf.sig.asc"
+awk '{printf "%s\r\n", $0}' "$sig" >"$out/armor-crlf.sig.asc"
 emit armor-crlf "CRLF line endings" "$SM_KEY" "$out/armor-crlf.sig.asc" "$DATA" "$V1" "$SM_FPR"
-sed 's/$/   /' "$sig" >"$out/armor-trailing-ws.sig.asc"
+awk '{printf "%s   \n", $0}' "$sig" >"$out/armor-trailing-ws.sig.asc"
 emit armor-trailing-whitespace "trailing spaces on every line" "$SM_KEY" "$out/armor-trailing-ws.sig.asc" "$DATA" "$V1" "$SM_FPR"
 grep -v '^=' "$sig" >"$out/armor-no-crc.sig.asc"
 emit armor-no-crc "CRC-24 line removed" "$SM_KEY" "$out/armor-no-crc.sig.asc" "$DATA" "$V1" "$SM_FPR"
-sed 's/^-----BEGIN PGP SIGNATURE-----$/-----BEGIN PGP SIGNATURE-----\nComment: hello world\nVersion: test/' "$sig" >"$out/armor-comments.sig.asc"
+awk '{print} /^-----BEGIN PGP SIGNATURE-----$/{print "Comment: hello world"; print "Version: test"}' "$sig" >"$out/armor-comments.sig.asc"
 emit armor-comment-headers "Comment and Version armor headers" "$SM_KEY" "$out/armor-comments.sig.asc" "$DATA" "$V1" "$SM_FPR"
 { echo "some text before the block"; cat "$sig"; } >"$out/armor-leading-text.sig.asc"
 emit armor-leading-text "free text before the armor block" "$SM_KEY" "$out/armor-leading-text.sig.asc" "$DATA" "$V1" "$SM_FPR" "no data outside armor blocks is accepted"
@@ -215,7 +218,7 @@ emit armor-wrong-label "armor label is PGP MESSAGE" "$SM_KEY" "$out/armor-wrong-
 awk '/^=/{print "=AAAA"; next} {print}' "$sig" >"$out/armor-bad-crc.sig.asc"
 emit armor-bad-crc "CRC-24 line replaced by a wrong value" "$SM_KEY" "$out/armor-bad-crc.sig.asc" "$DATA" "$V1" "$SM_FPR"
 # key block variants
-sed 's/$/\r/' "$SM_KEY" >"$out/armor-crlf.key.asc"
+awk '{printf "%s\r\n", $0}' "$SM_KEY" >"$out/armor-crlf.key.asc"
 emit armor-key-crlf "public key block with CRLF line endings" "$out/armor-crlf.key.asc" "$sig" "$DATA" "$V1" "$SM_FPR"
 grep -v '^=' "$SM_KEY" >"$out/armor-no-crc.key.asc"
 emit armor-key-no-crc "public key block without CRC line" "$out/armor-no-crc.key.asc" "$sig" "$DATA" "$V1" "$SM_FPR"
