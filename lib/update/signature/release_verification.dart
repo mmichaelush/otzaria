@@ -14,6 +14,7 @@ export 'release_data.dart'
         ReleaseVersion,
         SignedRelease,
         VerifiedFile,
+        kMaxSignedListBytes,
         parseSums;
 
 /// Fetches a small file. Implementations must enforce [maxBytes].
@@ -135,6 +136,54 @@ class ReleaseVerifier {
       );
     }
     return expected;
+  }
+
+  /// Downloads the small release asset [name] (at most [maxBytes]) and verifies its digest
+  /// against the signed lists. Returns the verified bytes, or `null` when verification is not
+  /// configured. The bytes that were hashed are the bytes returned: parse THESE, never a
+  /// second download.
+  Future<Uint8List?> fetchVerifiedAsset(
+    String name, {
+    required int maxBytes,
+    Iterable<String>? platforms,
+    Iterable<String>? architectures,
+  }) async {
+    if (!enforced) return null;
+    final release = await (_verified ??= _verifyRelease());
+    final expected = release.expectedFile(
+      name,
+      platforms: platforms,
+      architectures: architectures,
+    );
+    final asset = _assets[name];
+    if (asset == null) {
+      throw ReleaseVerificationException(
+        ReleaseVerificationFailure.unsigned,
+        'release $releaseTag has no $name',
+      );
+    }
+    final Uint8List bytes;
+    try {
+      bytes = await _fetch(
+        Uri.parse(asset['browser_download_url'] as String),
+        maxBytes: maxBytes,
+      );
+    } on ReleaseVerificationException {
+      rethrow;
+    } on Object catch (e) {
+      throw ReleaseVerificationException(
+        ReleaseVerificationFailure.network,
+        'could not download $name: $e',
+      );
+    }
+    final actual = crypto.sha256.convert(bytes).toString();
+    if (actual != expected.sha256 || bytes.length != expected.size) {
+      throw ReleaseVerificationException(
+        ReleaseVerificationFailure.mismatch,
+        '$name does not match the signed list',
+      );
+    }
+    return bytes;
   }
 
   Future<SignedRelease> _verifyRelease() async {
