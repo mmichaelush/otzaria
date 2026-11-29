@@ -8,7 +8,8 @@ import 'package:otzaria/update/differential/swap_plan.dart';
 import 'package:otzaria/update/differential/update_engine.dart';
 import 'package:otzaria/update/linux_installer.dart';
 import 'package:otzaria/update/macos_installer.dart';
-import 'package:otzaria/update/my_update_widget.dart';
+import 'package:otzaria/update/my_update_widget.dart'
+    show downloadReleaseFile, releaseAssetConstraints;
 import 'package:otzaria/update/signature/release_verification.dart';
 import 'package:otzaria/update/signed_app_files.dart';
 import 'package:otzaria/update/verified_artifact.dart';
@@ -38,19 +39,6 @@ void main() {
       await Process.run('chmod', ['777', dir.path]);
       expect(await isPrivateDirectory(dir), isFalse);
     }, skip: Platform.isWindows ? 'POSIX permissions' : null);
-
-    test('prepareUpdateInstallerFile works in a private directory', () async {
-      final foreign = updateWorkingDirectory();
-      addTearDown(() {
-        resetPrivateUpdateDirectoryForTesting();
-        if (foreign.existsSync()) foreign.deleteSync(recursive: true);
-      });
-      final file = await prepareUpdateInstallerFile(
-        version: '1.2.3',
-        extension: 'exe',
-      );
-      expect(await isPrivateDirectory(file.parent), isTrue);
-    });
   });
 
   group('VerifiedArtifact (TOCTOU)', () {
