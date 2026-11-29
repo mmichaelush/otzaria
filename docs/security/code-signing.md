@@ -48,9 +48,17 @@ Windows, macOS, חתימת ההפצה (OpenPGP), RPM ו-Android הם מפתחו�
 - `cleanup` נקרא תמיד, גם בכישלון, ומוחק מאגרי מפתחות זמניים.
 - `verify` דורש שהחותם מורשה לפי טביעת אצבע, לא רק שהחתימה תקינה.
 
-מה קיים כיום: הממשק, מאמת ה-policy, ספק `existing_keystore` (Android, אימות בלבד), ספק `ad_hoc` וספק
-`apple_developer_id` (macOS; השני מומש ולא נוסה מול Apple). ספקי Windows/OpenPGP ייכנסו ב-PR 2 ו-PR 3. תוספת ספק מסחרי: ראו
-[`certificate-migration.md`](certificate-migration.md).
+מה קיים כיום: הממשק, מאמת ה-policy, ה-registry, ספק `existing_keystore` (Android, אימות בלבד), ספק `openpgp`
+(חתימת ההפצה), ספק `self_signed` ל-Windows ול-macOS (עוטף את הסקריפטים ב-`tool/signing/{windows,macos}`), ספק `ad_hoc` וספק
+`apple_developer_id` (macOS; השני מומש ולא נוסה מול Apple) וספק מרוחק כללי (`providers/remote.py`) שמוכיח שספק חתימה
+מרחוק מתווסף בלי לגעת באריזה. הצינור בוחר ספק לפי ה-policy דרך `tool/signing/sign.py`; ספק שה-policy מציין
+ולא מומש נדחה ללא נסיגה. תוספת ספק מסחרי: ראו [`certificate-migration.md`](certificate-migration.md).
+
+## מצב אכיפה
+
+`policy.json` → `enforcement.mode`: `report` (ברירת מחדל במסירה: הכול נבדק ומודפס כאזהרה, שום דבר לא נחסם, חוץ מכללי "מי ומאיפה" שנחסמים בכל מצב) או
+`enforce` (חסימה). מעבר: [`OWNER-ACTIONS.md`](OWNER-ACTIONS.md). הטבלה המלאה של הבדיקות והתגובות:
+[`release-verification.md`](release-verification.md).
 
 ## Windows: מדיניות רכיבים (`components.json`)
 
