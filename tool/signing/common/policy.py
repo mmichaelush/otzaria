@@ -18,7 +18,7 @@ PLATFORMS = ("windows", "macos", "linux", "android", "release_manifest")
 # here together with its implementation (docs/security/certificate-migration.md).
 KNOWN_PROVIDERS = {
     "windows": {"self_signed", "trusted_cloud", "trusted_local"},
-    "macos": {"self_signed", "apple_developer_id"},
+    "macos": {"self_signed", "ad_hoc", "apple_developer_id"},
     "linux": {"openpgp"},
     "android": {"existing_keystore"},
     "release_manifest": {"openpgp"},
