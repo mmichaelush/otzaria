@@ -256,7 +256,7 @@ live gpg agreed with Dart on 28 accepted cases
 * אחרי, ללא gpg ב-PATH (PowerShell), קובץ המטריצה: `00:00 +69 ~1: All tests passed!` עם `Skip: no usable gpg on this machine: the committed verdict table is still checked`
 * CI (`signing_openpgp.yml`, מאגר ה-validation, ריצה https://github.com/mmichaelush/otzaria-signing-validation/actions/runs/46264805860): שלושת הג'ובים `success`.
   Linux (gpg 2.4.8): `00:12 +216: All tests passed!`; Windows (gpg 2.4.9): `00:20 +216: All tests passed!`;
-  macOS (gpg 2.5.24 בריצה הקודמת): כל הבדיקות עברו, `live gpg agreed with Dart on 28 accepted cases`.
+  macOS (gpg 2.5.24): `00:35 +216: All tests passed!`, `live gpg agreed with Dart on 28 accepted cases`.
   ב-Linux נוצרה מטריצה **טרייה** עם ה-gpg של הרץ (66 מקרים, מפתחות חדשים) והוגשה ל-Dart:
   `matrix: 66 cases, both accept 28, both reject 18, Dart stricter 20, Dart more permissive 0` ו-`00:01 +70: All tests passed!`.
   הריצה הראשונה נכשלה (Linux: חסרות כותרות GTK לבניית הנכסים הנייטיביים של `super_native_extensions`;
