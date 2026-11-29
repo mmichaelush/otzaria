@@ -1794,6 +1794,8 @@ jobs:
           # clang-14 של bookworm — ראה ההסבר בשלב הבנייה הראשי.
           CFLAGS: -Wno-error=unknown-warning-option
           CXXFLAGS: -Wno-error=unknown-warning-option
+          # השלב מריץ כעת סקריפט מ-tool/signing, ולכן ערכי matrix מגיעים אליו דרך env (lint_workflows.py)
+          OTZARIA_MATRIX_ARCH: ${{ matrix.arch }}
         run: |
           set -e
 
@@ -1817,7 +1819,7 @@ jobs:
           sed -i '/^Requires:\s*$/d' "$SPEC_FILE"
 
           # make_config של ה-rpm מקבע build_arch: x86_64 — מיישרים לארכיטקטורת המארח.
-          if [ "${{ matrix.arch }}" = "aarch64" ]; then
+          if [ "$OTZARIA_MATRIX_ARCH" = "aarch64" ]; then
             sed -i 's/^BuildArch:.*/BuildArch: aarch64/' "$SPEC_FILE"
           fi
 
@@ -1844,8 +1846,14 @@ jobs:
             cp -r installer/bundled_plugins "$(dirname "$RPM_LIB_SO")/../bundled_plugins"
           fi
 
+          # תלויות: הספריות הפרטיות שבחבילה לא מתפרסמות כ-Provides של המערכת ולא נדרשות ממנה, וגם לא
+          # הדרישה ל-libcurl עם גרסת סמלים של Debian (בלי זה dnf ב-Fedora מסרב להתקין; נבדק ב-
+          # signing_install_linux.yml). אחרי rpmbuild בודקים שהמסנן אכן עבד.
+          bash tool/signing/linux/patch_rpm_spec.sh "$SPEC_FILE" "$(dirname "$RPM_LIB_SO")/.."
+
           echo "Re-packaging using absolute top directory: $RPM_TOP_DIR_ABS"
           rpmbuild --define "_topdir $RPM_TOP_DIR_ABS" -bb "$SPEC_FILE"
+          bash tool/signing/linux/assert_rpm_private_libs.sh "$RPM_TOP_DIR_ABS"/RPMS/*/*.rpm
 
           echo "Successfully patched and rebuilt the .rpm package."
       
