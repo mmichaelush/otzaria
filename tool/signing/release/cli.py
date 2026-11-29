@@ -33,6 +33,12 @@ def _authorized_release_fingerprints() -> set[str]:
     return root_cli.authorized("release-manifest")
 
 
+def _keyring_version() -> int:
+    from signing.common.keyring import keyring_version, load_keyring
+
+    return keyring_version(load_keyring())
+
+
 def cmd_build(args: argparse.Namespace) -> int:
     records = assets_mod.load_records([Path(p) for p in args.records])
     out = Path(args.out)
@@ -50,6 +56,7 @@ def cmd_build(args: argparse.Namespace) -> int:
                 workflow_run_id=args.run_id,
                 workflow_ref=args.workflow_ref,
                 signing_policy=args.policy,
+                keyring_version=_keyring_version(),
             ),
             encoding="utf-8",
             newline="\n",

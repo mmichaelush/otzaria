@@ -194,6 +194,15 @@ class VerifyDocTest(unittest.TestCase):
         text = S.build_attest_subjects([A.Asset("x.zip", 1, SHA_A), A.Asset("a b".replace(" ", "_"), 1, SHA_B)])
         self.assertEqual(text, f"{SHA_B}  a_b\n{SHA_A}  x.zip\n")
 
+    def test_sha256sums_and_its_signature_are_attested_although_they_are_not_in_sha256sums(self):
+        """Found by the first real end-to-end run: the gate wanted attestations for SHA256SUMS and
+        SHA256SUMS.asc, but the subject list was built with build_sums, which leaves both out."""
+        assets = [A.Asset("x.zip", 1, SHA_A), A.Asset(A.SUMS_NAME, 1, SHA_B), A.Asset(A.SUMS_SIGNATURE, 1, SHA_C)]
+        subjects = S.build_attest_subjects(assets)
+        self.assertIn(f"{SHA_B}  {A.SUMS_NAME}\n", subjects)
+        self.assertIn(f"{SHA_C}  {A.SUMS_SIGNATURE}\n", subjects)
+        self.assertNotIn(A.SUMS_NAME, S.build_sums(assets), "...while SHA256SUMS itself still must not list them")
+
 
 def run(args, **kw):
     return subprocess.run(args, capture_output=True, text=True, **kw)

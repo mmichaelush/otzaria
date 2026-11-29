@@ -151,4 +151,4 @@ class AppleDeveloperIdProvider(SigningProvider):
         self._initialized = False
 
 
-register_provider("apple_developer_id", AppleDeveloperIdProvider)
+register_provider("apple_developer_id", AppleDeveloperIdProvider, ["macos"])

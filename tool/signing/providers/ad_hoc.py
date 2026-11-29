@@ -68,4 +68,4 @@ class AdHocProvider(SigningProvider):
         return None
 
 
-register_provider("ad_hoc", AdHocProvider)
+register_provider("ad_hoc", AdHocProvider, ["macos"])
