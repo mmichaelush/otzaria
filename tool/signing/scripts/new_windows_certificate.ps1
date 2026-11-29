@@ -37,6 +37,7 @@ try {
   git rev-parse --is-inside-work-tree 2>$null | Out-Null
   if ($LASTEXITCODE -eq 0) { throw "Refusing: $OutDir is inside a git work tree. Choose a directory outside any repository." }
 } finally { Pop-Location }
+$global:LASTEXITCODE = 0   # git rev-parse fails outside a repo; do not leak that as this script's exit code
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 if (Test-Path (Join-Path $OutDir 'otzaria-windows-signing.pfx')) { throw "Refusing to overwrite an existing certificate in $OutDir." }
