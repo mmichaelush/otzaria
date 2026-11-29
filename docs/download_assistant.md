@@ -1777,6 +1777,7 @@ OTZARIA_ASSISTANT_ART="$PWD/build/art" swift run AssistantSnapshots ../fixtures/
 | `texts.c` | כל טקסט גלוי, בעברית ובאנגלית (טבלת `OTZ_STRING_KEYS`), זיהוי השפה, גדלים/מהירות/זמן, ועטיפת כיווניות |
 | `widgets.c` | התמה הבהירה (CSS), העיצוב המוטמע, והפקדים המצוירים: כרטיסים, כפתורים, נקודות, פס, תגים, סיכום, דו-שיח |
 | `ui.c`, `main.c` | מכונת המצבים והעמודים, ההורדה מתוך הממשק, דו-שיח בתוך החלון, ו-`--dev-screenshot` |
+| `verify.c` | אימות חתימה: הורדת הנכסים החתומים, תיקייה פרטית, הרצת `otzaria_verify` ללא shell ומיפוי קודי היציאה (ראו "אימות חתימה") |
 | `fetch_art.sh` | מושך את העיצוב הנעוץ ל-`build/art` (ראו "ממשק") |
 
 ```bash
@@ -1785,7 +1786,7 @@ make                 # build/Otzaria-Download-Assistant (מושך את העיצ�
 make test            # מול שני זוגות ה-fixtures, JSON, HTTP, חותם, הרכבה, טקסטים
 make check-needed    # נכשל על כל NEEDED מחוץ ל-GTK/GLib/GIO/Pango/Cairo/GDK/libc
 make test-asan       # אותן בדיקות תחת AddressSanitizer/UBSan
-make dist DIST_ARCH=x64
+make dist DIST_ARCH=x64   # עם OTZARIA_VERIFY_BIN=<otzaria_verify> כשמקובעת טביעה
 ```
 
 התג נכתב ל-`build/build_info.h` על ידי `gen_build_info.sh` מ-`OTZARIA_ASSISTANT_RELEASE_TAG`
@@ -1825,6 +1826,57 @@ make dist DIST_ARCH=x64
   `https://github.com/Otzaria/otzaria/releases/download/<tag>/otzaria-release-manifest.json`
   (`+` מקודד), ובדיקת "האם יש גרסה חדשה יותר" מדולגת עם שורת לוג. בלי תג מוטבע
   — הודעת השגיאה הרגילה.
+
+### אימות חתימה
+
+עד כאן המסייע סומך על HTTPS ועל `otzaria-release-manifest.json`, שאינו חתום
+(ערכי ה-SHA-256 שבו מגיעים מאותו מקור כמו הקבצים). אימות החתימה מוסיף עוגן שאינו
+תלוי בשרת: המפתח הציבורי המקובע באפליקציה (`lib/update/signature/trusted_release_keys.dart`).
+
+* **הפעלה — בזמן בנייה.** `gen_build_info.sh` מטמיע ב-`build/build_info.h` את הפלט של
+  `bash tool/verify/pinned_fingerprints.sh` (`OTZ_PINNED_FINGERPRINTS`; כל טביעה 40
+  ספרות הקס, ערך לא תקין עוצר את הבנייה; משתנה סביבה אינו יכול להוסיף, להחליף או
+  לרוקן אותה). **רשימה ריקה — מצב הייצור כיום — פירושה שהמסייע מתנהג בדיוק כמו
+  קודם:** לא מורד `SHA256SUMS`, לא נוצרת תיקייה זמנית, ולא נקרא או מופעל המאמת.
+  (נבדק: `/verify/off-no-verifier-call` ו-`/verify/off-job-no-verifier-call`).
+* **רשימה לא ריקה — אכיפה מלאה, בלי נסיגה ללא-מאומת.** אחרי שמניפסט התג T נטען
+  מתבצעים: (1) הורדה, עם אותו קוד HTTP ואותן תקרות גודל, של `SHA256SUMS`,
+  `SHA256SUMS.asc`, `otzaria-release-signing-key.asc`, `otzaria-release-assets.json`
+  ו-`otzaria-release-assets.json.asc` מ-`github.com/Otzaria/otzaria/releases/download/T/`
+  לתיקייה פרטית (`mkdtemp`, הרשאות 0700); (2) הבתים של המניפסט ש**ינותחו** מועתקים
+  לאותה תיקייה והניתוח נעשה מההעתק (לא מהורדה שנייה); (3) הרצת
+  `otzaria_verify verify --fingerprint … --sums … --sums-sig … --key … --manifest …
+  --manifest-sig … --legacy-manifest <העתק> --tag T`. רק קוד יציאה 0 ממשיך. נכס חתימה
+  חסר (404) הוא כישלון (קוד 10), כמו כל קוד אחר שאינו 0; כל קוד מקבל הודעה בעברית
+  ובאנגלית: 10 לא חתום, 11 ו-12 חתימה או מפתח לא תקינים, 13 אי-התאמה, 14–16 שחרור
+  אחר, ישן או פגום, וכל השאר (כולל 2, 3 והמאמת חסר, לא ניתן להרצה או נהרג) —
+  "לא ניתן להפעיל את בודק החתימות". `--legacy-manifest` משווה את ערכי המניפסט
+  הישן ל-`SHA256SUMS` החתום (13 באי-התאמה).
+* **המאמת** `otzaria_verify` (`tool/verify/otzaria_verify.dart`, מהדר `dart compile exe`
+  לכל ארכיטקטורה) נארז בתוך ה-tarball ליד הקובץ הראשי ומאותר דרך `/proc/self/exe`
+  (בבדיקות: `OTZARIA_VERIFY_BIN`, נתיב מוחלט בלבד). אם הוא חסר, אינו קובץ רגיל
+  או אינו ניתן להרצה — המסייע מסרב להמשיך, ושום דבר אינו מורד. ההרצה דרך `GSubprocess`
+  (`fork`+`exec` בלי shell): כל ערך הוא איבר אחד ב-argv, הנתיב מוחלט, ו-
+  `OTZARIA_PINNED_FINGERPRINTS` של המשתמש מוסר מהסביבה (רק הטביעות שהוטמעו בבנייה
+  נחשבות). `make dist` נכשל כשיש טביעה מקובעת ואין `OTZARIA_VERIFY_BIN`.
+* **בדיקת הקבצים שירדו.** אחרי ההורדה ולפני הרכבה או הנחה בתיקיית היעד, כל קובץ של
+  המאגר `Otzaria/otzaria` ושל התג T (חלקים כל אחד לחוד, וקבצים בודדים) נבדק מול
+  ה-`SHA256SUMS` החתום באותו מאמת (`--list`, כך ששמות עם רווחים או מרכאות אינם
+  נוגעים בשורת הפקודה). חלקים נמחקים מהמטמון מיד אחרי ההרכבה, ולכן הבדיקה נעשית
+  לפניה ולא אחריה; הקובץ המורכב נבדק ב-`otz_assemble` מול ה-SHA-256 של הקובץ
+  המלא במניפסט שאומת (מוסמך, כי המניפסט עצמו רשום ב-`SHA256SUMS` החתום ונבדק מולו).
+  פסק דין שלילי (קודים 10–16) מוחק את הקבצים שנבדקו ואת החותמים שלהם ואינו מוסר דבר;
+  כשל שלא שייך לקבצים (המאמת לא רץ, 2 או 3) משאיר את המטמון לניסיון חוזר.
+* **מה אינו מכוסה:** קבצי מאגרים או תגים אחרים (ספריית הספרים, `zmanenu`,
+  וקטורי החיפוש) מאומתים רק דרך ערכי ה-SHA-256 שבמניפסט החתום, ולא מול
+  `SHA256SUMS` של השחרור. כל עוד המניפסט עצמו מאומת — הם מוסמכים בו; בלי אכיפה הם
+  נשענים על HTTPS בלבד, כמו קודם. `--dev-manifest` נדחה כשהאימות נאכף: קובץ מקומי
+  אינו שחרור חתום.
+* **בדיקות:** `tests/test_verify.c` (קודי יציאה מכל המאמתים המדומים, בניית argv ללא
+  shell, מצב 0700, אי-הרצה כשאין אכיפה, ושלוש בדיקות קצה-לקצה עם המאמת האמיתי על
+  `test/update/signature/fixtures/release`; הן מדלגות בהודעה ברורה בלי
+  `OTZARIA_VERIFY_BIN` ו-`OTZARIA_SIGNED_FIXTURES`), `tests/test_build_info_pins.sh`,
+  וה-workflow `signing_assistant_linux.yml` שמריץ הכול על x64 ועל ARM64.
 
 ### ממשק
 
