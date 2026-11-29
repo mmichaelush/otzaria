@@ -34,7 +34,7 @@ Windows, macOS, חתימת ההפצה (OpenPGP), RPM ו-Android הם מפתחו�
 ```json
 "signing": {
   "windows": { "provider": "self_signed", "identity": "otzaria.org" },
-  "macos":   { "provider": "self_signed", "identity": "otzaria.org" },
+  "macos":   { "provider": "self_signed", "identity": "otzaria.org" },   // או "ad_hoc" (identity "-"), או "apple_developer_id"
   "linux":   { "provider": "openpgp" },
   "android": { "provider": "existing_keystore" },
   "release_manifest": { "provider": "openpgp" }
@@ -48,8 +48,8 @@ Windows, macOS, חתימת ההפצה (OpenPGP), RPM ו-Android הם מפתחו�
 - `cleanup` נקרא תמיד, גם בכישלון, ומוחק מאגרי מפתחות זמניים.
 - `verify` דורש שהחותם מורשה לפי טביעת אצבע, לא רק שהחתימה תקינה.
 
-מה קיים כיום: הממשק, מאמת ה-policy, ספק `existing_keystore` (Android, אימות בלבד).
-ספקי Windows/macOS/OpenPGP ייכנסו ב-PR 2 ו-PR 3. תוספת ספק מסחרי: ראו
+מה קיים כיום: הממשק, מאמת ה-policy, ספק `existing_keystore` (Android, אימות בלבד), ספק `ad_hoc` וספק
+`apple_developer_id` (macOS; השני מומש ולא נוסה מול Apple). ספקי Windows/OpenPGP ייכנסו ב-PR 2 ו-PR 3. תוספת ספק מסחרי: ראו
 [`certificate-migration.md`](certificate-migration.md).
 
 ## Windows: מדיניות רכיבים (`components.json`)
@@ -86,6 +86,67 @@ Windows, macOS, חתימת ההפצה (OpenPGP), RPM ו-Android הם מפתחו�
 0.9.98.3 במפתח בדיקה, בונה את `otzaria.iss`/`otzaria_full.iss`/`download_assistant.iss` האמיתיים, מתקין בשקט (רגיל,
 FULL ונייד), מאמת את כל קובצי ה-PE שעל הדיסק מול המדיניות ומול העץ החתום, מריץ את ה-uninstaller החתום ומוכיח שהתיקייה
 נמחקה). מה שלא רץ שם: ספרייה אמיתית (רק תוכן-ממלא קטן, הסקריפט עצמו אמיתי), אשף עם ממשק, והרצת האפליקציה אחרי ההתקנה.
+
+## macOS: ad-hoc מול זהות עצמית (החלטה על סמך מדידה)
+
+הכלל שנקבע: אם זהות עצמית מחמירה בצורה מדידה את ההתקנה או ההפעלה הראשונה לעומת ad-hoc (חסימה חמורה יותר, הודעת
+"פגום", הבדל בהנחיות Keychain/TCC, או עדכון אוטומטי שנשבר כי ה-designated requirement משתנה בין גרסאות) — **לא
+משחררים אותה** ונשארים ב-ad-hoc. נמדד על **האפליקציה האמיתית של 0.9.98.3** ב-`signing_install_macos.yml`, על runner של
+Apple Silicon (macOS 26.7.2, arm64) ועל runner של Intel (macOS 15.7.9, x86_64; `macos-13` כבר אינו מקבל runners, וה-job
+נשאר בתור לנצח, ולכן הרצנו על `macos-15-intel`). זהות הבדיקה נוצרת בכל ריצה ונמחקת בסופה.
+
+**ההחלטה: נשארים ב-`self_signed` (`policy.json`) — לא נמצא שום מדד שבו היא גרועה מ-ad-hoc, ויש מדד אחד שבו היא טובה ממנו.**
+ספק `ad_hoc` קיים בכל זאת (`tool/signing/providers/ad_hoc.py`) ונבחר בתצורה בלבד: שינוי `signing.macos.provider` ל-`ad_hoc`
+ב-`policy.json` (עם `"identity": "-"`) גורם ל-`build_macos` לא לטעון זהות ולחתום ad-hoc, בלי שום שינוי בשלבי האריזה
+(שלב `Resolve the macOS signing provider`; הבדיקה `test_the_policy_can_select_each_macos_provider_by_configuration`
+והצעד ב-CI שמריץ את השלב האמיתי עם שלושת הספקים).
+
+| וריאנט של אותה אפליקציה (אחרי הורדה מדומה: `com.apple.quarantine` על הקבצים ועל ה-DMG) | `codesign --verify --deep --strict` | `spctl --assess --type execute` | `spctl` על DMG | הרצת ה-executable ישירות | `open -a` |
+|---|---|---|---|---|---|
+| A. ad-hoc כפי שפורסם | תקין | `rejected` | `rejected` (`no usable signature`) | רץ (נעצר רק ב-alarm אחרי 12 שניות) | לא נוצר תהליך תוך 20 שניות (חלון Gatekeeper, `open` ממתין) |
+| B. זהות עצמית | תקין | `rejected` (`origin=otzaria.org (TEST)`) | `rejected` | רץ | זהה ל-A |
+| C. בלי חתימה | נכשל | `rejected` (`no usable signature`) | `rejected` | **arm64: `Abort trap` (exit 134)**; Intel: רץ | זהה |
+
+התוצאות זהות ב-arm64 וב-Intel. **Gatekeeper חוסם את A ואת B באותה צורה** (שתיהן לא חתומות ע"י מפתח מוכר ולא עברו
+notarization): המשתמש מגיע לאותו חלון ולאותו נתיב עקיפה ("פתח בכל זאת" בהגדרות הפרטיות). הזהות העצמית לא החמירה כלום, ולא
+יצרה הודעת "פגום". מה שכן שובר אפליקציה הוא שינוי אחרי החתימה (לכן כל העותקים מאומתים, ראו להלן) או הסרת החתימה (C ב-Apple Silicon).
+
+**נתיב העדכון (designated requirement):** מדדנו גרסה 1 וגרסה 2 של אותה אפליקציה, חתומות באותה צורה, ובדקנו אם
+הקוד החדש עומד בדרישה שהקוד הישן קיבל תחתיה הרשאות (זה מה שמערכת ההפעלה בודקת מול רשומות Keychain ו-TCC):
+
+* ad-hoc: `cdhash H"…" or cdhash H"…"` ו**משתנה בכל גרסה** (גרסה 2 אינה עומדת בדרישה של גרסה 1). בפועל כל עדכון מאפס הרשאות
+  פרטיות והרשאות Keychain של אפליקציית ad-hoc.
+* זהות עצמית: `identifier "com.example.otzaria" and certificate root = H"…"` — **זהה בין גרסאות** וגרסה 2 עומדת בדרישה של
+  גרסה 1. כלומר הזהות העצמית **משפרת** את המשכיות ההרשאות בעדכון. (ה-Identifier הוא `com.example.otzaria`, מזהה ברירת המחדל של
+  Flutter: שינויו ישבור את ההמשכיות הזאת פעם אחת, ולכן לא נגענו בו.)
+
+מה **לא** נמדד ולא ניתן למדוד ב-runner בלי ממשק: ההודעה המדויקת שמוצגת למשתמש (נראה רק שהתהליך לא נפתח), והנחיות TCC/Keychain
+בפועל (נמדדה רק הדרישה שמולה הן נבדקות).
+
+**ממצאים נוספים מהאפליקציה האמיתית (לא קשורים לבחירה):**
+* האפליקציה universal (`x86_64 arm64`), אבל `Contents/Frameworks/libonnxruntime.dylib` הוא **arm64 בלבד** (1 מתוך 17 אובייקטי
+  Mach-O): ב-Mac עם Intel ONNX Runtime לא ייטען. `verify_app.sh` מדווח על כך כאזהרה (`::warning::`), לא ככישלון.
+* ה-entitlements של האפליקציה המפורסמת זהים לחלוטין ל-`macos/Runner/Release.entitlements` (ולא ל-`DebugProfile`), וזהים גם אחרי
+  החתימה שלנו (השוואת plist מלאה, ערכים ולא רק שמות).
+* ה-DMG עצמו אינו חתום היום (`code object is not signed at all`); ה-app שבתוכו חתום ad-hoc.
+
+**סדר הפעולות והוכחה:** כל מה שנכנס ל-bundle (Frameworks, ONNX, תוספים, `zstd`, `otzaria-atomic-swap`, חותם השחרור) קודם
+לחתימה הסופית; אחריה רק נגזרים: מניפסט, DMG, zip העדכון, חבילת ה-FULL. בדיקה סטטית (`test_macos_wiring.py`) מוכיחה שאף שלב
+אחרי החתימה אינו כותב ל-`.app`. ועכשיו ה-app שבתוך **כל** אחד מהנגזרים מאומת לפני ההעלאה: DMG (`hdiutil attach`), zip (חילוץ
+ב-`ditto` וב-`bsdtar`, שבו משתמש כלי העדכון), `otzaria-macos-full.tar.zst`, ומסייע ההורדה. ב-CI אמיתי על שני
+ה-runners: DMG חתום שנוצר בדיוק כמו ב-release (`create-dmg`), zip, `cp -R` + `tar | zstd` וחילוץ, מסייע ההורדה האמיתי
+(`build_app.sh`), וחבילות העדכון הדיפרנציאלי האמיתיות בין 0.9.98.2 ל-0.9.98.3 חתומות, כשהחבילה מוחלת על עותק של הישן והתוצאה
+**זהה בייט-לבייט** לאפליקציה החדשה החתומה ועוברת `codesign --verify --deep --strict`.
+
+### נתיב Apple Developer ID (מומש, לא נוסה מול Apple)
+
+אין חשבון Apple Developer, ולכן הנתיב הזה **מומש ולא נבדק מול Apple**. נבדקו רק הגדרות ובניית פקודות עם fakes
+(`test_apple_developer_id.py`): `tool/signing/macos/notarize.sh` (`xcrun notarytool submit --wait` עם מפתח App Store Connect
+API או Apple ID מהסביבה בלבד, ללא הדפסה; `stapler staple`; `spctl --assess`), סימן `MACOS_HARDENED_RUNTIME=1` ב-`sign_app.sh`
+(`--options runtime` וחותמת זמן מאובטחת), וספק `apple_developer_id` (`validate_configuration` נכשל בשמות כל הסודות החסרים
+ולעולם לא נסוג ל-`self_signed` או ל-ad-hoc). ב-`build_macos` שני שלבים (`Notarize and staple the app` ו-`... the DMG`) רצים
+רק כש-`signing.macos.provider` הוא `apple_developer_id`. **לא נבדק:** שהאפליקציה עובדת תחת runtime מוקשח (`Release.entitlements`
+אינו מכיל חריגות `cs.*`), הקבלה בפועל אצל Apple, והמסלול ב-GitHub Actions עם הסודות `APPLE_*`.
 
 ## סביבות הרצה
 
