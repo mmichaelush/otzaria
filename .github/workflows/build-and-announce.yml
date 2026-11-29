@@ -2698,10 +2698,36 @@ jobs:
             --tag "$tag" --version "$version" \
             --dir "$APP_PATH/Contents/Resources" --platform macos --architecture universal
 
+      - name: Resolve the macOS signing provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The provider is configuration (signing.macos.provider in the signing policy file):
+          #   self_signed         a self-signed identity from a temporary keychain (when the secret exists), else ad-hoc as before
+          #   ad_hoc              ad-hoc only; authenticity comes from the signed manifest and the attestation (no packaging change)
+          #   apple_developer_id  Developer ID + notarization (implemented, NOT exercised against Apple: no account)
+          # SIGN_MACOS_ACTIVE decides whether an identity is imported; an unsupported provider fails the job
+          # and never falls back to a weaker signature.
+          provider=$(python3 tool/signing/cli.py provider --purpose macos --require-registered)
+          echo "macOS signing provider: $provider"
+          active=false
+          case "$provider" in
+            self_signed) [ "$SIGN_MACOS" != true ] || active=true ;;
+            apple_developer_id)
+              [ "$SIGN_MACOS" = true ] || { echo "::error::signing.macos.provider is apple_developer_id but the signing secrets are not available: refusing to fall back to a weaker signature"; exit 1; }
+              active=true
+              echo "MACOS_HARDENED_RUNTIME=1" >>"$GITHUB_ENV"
+              ;;
+            ad_hoc) ;;
+            *) echo "::error::unsupported macOS signing provider: $provider"; exit 1 ;;
+          esac
+          echo "MACOS_PROVIDER=$provider" >>"$GITHUB_ENV"
+          echo "SIGN_MACOS_ACTIVE=$active" >>"$GITHUB_ENV"
+
       # חתימת קוד (docs/security/code-signing.md): הזהות נטענת ל-Keychain זמני רק כשהסוד
       # קיים. בלעדיו נשארים בחתימת ה-ad-hoc הקיימת, בדיוק כמו קודם.
       - name: Import the macOS signing identity
-        if: env.SIGN_MACOS == 'true'
+        if: env.SIGN_MACOS_ACTIVE == 'true'
         shell: bash
         env:
           MACOS_SIGNING_P12_BASE64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
@@ -2712,7 +2738,8 @@ jobs:
           set -euo pipefail
           # bash 3.2 on macOS has no mapfile
           fingerprints=()
-          while IFS= read -r fingerprint; do fingerprints+=("$fingerprint"); done \n            < <(python3 tool/signing/cli.py authorized --purpose macos --require)
+          while IFS= read -r fingerprint; do fingerprints+=("$fingerprint"); done \
+            < <(python3 tool/signing/cli.py authorized --purpose macos --require)
           bash tool/signing/macos/import_identity.sh "${fingerprints[@]}"
 
       # כל שינוי בתוכן ה-bundle מבטל את חותם _CodeSignature, ואז Gatekeeper
@@ -2730,8 +2757,28 @@ jobs:
           # החוצה ואז ה-bundle עם ה-entitlements שלו (tool/signing/macos/sign_app.sh); בלי
           # --deep לחתימה. זהות ריקה = חתימת ה-ad-hoc הקיימת (CODE_SIGN_IDENTITY = "-").
           bash tool/signing/macos/sign_app.sh "$APP_PATH" "${MACOS_SIGNING_IDENTITY:--}" macos/Runner/Release.entitlements
-          VERIFY_ENTITLEMENTS_FILE=macos/Runner/Release.entitlements \
+          VERIFY_UNIVERSAL=1 VERIFY_ENTITLEMENTS_FILE=macos/Runner/Release.entitlements \
+            VERIFY_HARDENED_RUNTIME="${MACOS_HARDENED_RUNTIME:-0}" \
             bash tool/signing/macos/verify_app.sh "$APP_PATH" ${MACOS_SIGNING_SHA256:+"$MACOS_SIGNING_SHA256"}
+
+      # Developer ID בלבד (מומש, לא נוסה מול Apple): notarization של ה-app והדבקת הכרטיס (staple) לפני
+      # שמשהו מעתיק אותו: המניפסט, ה-DMG, ה-zip וחבילת ה-FULL נגזרים מה-app המוחתם והמודבק.
+      - name: Notarize and staple the app (Developer ID only, not exercised)
+        if: env.MACOS_PROVIDER == 'apple_developer_id'
+        shell: bash
+        env:
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -1)
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/notarize-app.zip"
+          bash tool/signing/macos/notarize.sh "$RUNNER_TEMP/notarize-app.zip" "$APP_PATH"
+          rm -f "$RUNNER_TEMP/notarize-app.zip"
 
       # מניפסט העץ (קבצים, symlinks, הרשאות) נסרק מה-bundle החתום — בדיוק
       # מה שמגיע למשתמש. אופטימיזציה בלבד: בלעדיו אין עדכון מצומצם הבא.
@@ -2791,12 +2838,26 @@ jobs:
             || hdiutil create -volname "Otzaria" -srcfolder "${APP_PATH}" -ov -format UDZO "${DMG_NAME}"
 
       - name: Sign the DMG
-        if: env.SIGN_MACOS == 'true'
+        if: env.SIGN_MACOS_ACTIVE == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          codesign --force --sign "$MACOS_SIGNING_IDENTITY" --keychain "$MACOS_SIGNING_KEYCHAIN" --timestamp=none otzaria-macos.dmg
+          timestamp=--timestamp=none
+          [ "${MACOS_HARDENED_RUNTIME:-0}" != 1 ] || timestamp=--timestamp
+          codesign --force --sign "$MACOS_SIGNING_IDENTITY" --keychain "$MACOS_SIGNING_KEYCHAIN" "$timestamp" otzaria-macos.dmg
           bash tool/signing/macos/verify_app.sh otzaria-macos.dmg "$MACOS_SIGNING_SHA256"
+
+      - name: Notarize and staple the DMG (Developer ID only, not exercised)
+        if: env.MACOS_PROVIDER == 'apple_developer_id'
+        shell: bash
+        env:
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash tool/signing/macos/notarize.sh otzaria-macos.dmg
 
       - name: Create macOS update zip
         run: |
@@ -2862,6 +2923,42 @@ jobs:
           # חבילה מעל מגבלת הנכס של GitHub מפוצלת בהעלאה לטיוטה (split_oversized_assets.sh).
           tar -C full_installer -cf - otzaria-macos-full | zstd -19 -T0 --long=27 -o otzaria-macos-full.tar.zst
 
+      # החתימה הסופית נעשתה לפני כל האריזות; כאן מוכח שהאריזות עצמן (DMG, zip העדכון, חבילת ה-FULL)
+      # לא שברו אותה: ה-app שבתוך כל אחת מהן מאומת (--strict --deep, הזהות, ה-entitlements, universal)
+      # בדיוק כמו ה-app שנחתם. כישלון כאן מפיל את ה-job: משתמש היה מקבל "האפליקציה פגומה".
+      - name: Verify the signed app inside the DMG, the update zip and the FULL bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          check() {
+            VERIFY_UNIVERSAL=1 VERIFY_ENTITLEMENTS_FILE=macos/Runner/Release.entitlements \
+              VERIFY_HARDENED_RUNTIME="${MACOS_HARDENED_RUNTIME:-0}" \
+              bash tool/signing/macos/verify_app.sh "$1" ${MACOS_SIGNING_SHA256:+"$MACOS_SIGNING_SHA256"}
+          }
+          verify_dir=$(mktemp -d)
+          trap 'hdiutil detach "$verify_dir/mnt" -force >/dev/null 2>&1 || true; rm -rf "$verify_dir"' EXIT
+
+          echo "== the app inside otzaria-macos.dmg"
+          mkdir -p "$verify_dir/mnt"
+          hdiutil attach -nobrowse -readonly -mountpoint "$verify_dir/mnt" otzaria-macos.dmg >/dev/null
+          inner=$(find "$verify_dir/mnt" -maxdepth 1 -name '*.app' | head -1)
+          [ -n "$inner" ] || { echo "::error::no .app inside the DMG"; exit 1; }
+          check "$inner"
+          hdiutil detach "$verify_dir/mnt" -force >/dev/null
+
+          echo "== the app inside otzaria-macos.zip (ditto and bsdtar extraction)"
+          mkdir -p "$verify_dir/zip-ditto" "$verify_dir/zip-bsdtar"
+          ditto -x -k otzaria-macos.zip "$verify_dir/zip-ditto"
+          bsdtar -xf otzaria-macos.zip -C "$verify_dir/zip-bsdtar"
+          check "$(find "$verify_dir/zip-ditto" -maxdepth 1 -name '*.app' | head -1)"
+          check "$(find "$verify_dir/zip-bsdtar" -maxdepth 1 -name '*.app' | head -1)"
+
+          echo "== the app inside otzaria-macos-full.tar.zst"
+          mkdir -p "$verify_dir/full"
+          zstd -dc --long=27 otzaria-macos-full.tar.zst | tar -xf - -C "$verify_dir/full"
+          check "$(find "$verify_dir/full/otzaria-macos-full" -maxdepth 1 -name '*.app' | head -1)"
+          echo "every packaged copy of the app verifies"
+
       - name: Upload macOS DMG
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -2905,9 +3002,15 @@ jobs:
           tag=$(bash tool/version/release_tag.sh "$version" '${{ github.ref }}' '${{ github.run_number }}')
           export OTZARIA_ASSISTANT_RELEASE_TAG="$tag"
           bash tool/download_assistant/macos/build_app.sh "$RUNNER_TEMP/download-assistant-macos"
+          # the .app inside the zip that is uploaded must carry the same identity as the app (or ad-hoc)
+          assistant_check=$(mktemp -d)
+          ditto -x -k "$RUNNER_TEMP/download-assistant-macos/Otzaria-Download-Assistant-macos.zip" "$assistant_check"
+          VERIFY_UNIVERSAL=1 bash tool/signing/macos/verify_app.sh \
+            "$(find "$assistant_check" -maxdepth 1 -name '*.app' | head -1)" ${MACOS_SIGNING_SHA256:+"$MACOS_SIGNING_SHA256"}
+          rm -rf "$assistant_check"
 
       - name: Remove the macOS signing identity
-        if: always() && env.SIGN_MACOS == 'true'
+        if: always() && env.SIGN_MACOS_ACTIVE == 'true'
         shell: bash
         run: bash tool/signing/macos/remove_identity.sh
 

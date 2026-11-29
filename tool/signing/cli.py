@@ -2,6 +2,7 @@
 """Command line entry point of the signing tooling, used by the release workflows.
 
   authorized         print the fingerprints a verifier may accept for a purpose
+  provider           print the provider tool/signing/policy.json configures for a platform
   verify-android     apksigner + independent cross-check of one or more APKs
   verify-android-zip find the APK inside Android FULL bundle volume(s) and check
                      it is the very APK that was verified
@@ -29,7 +30,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from signing.android.apk_signer_certs import ApkFormatError, signer_fingerprints  # noqa: E402
 from signing.common.keyring import authorized_fingerprints, load_keyring  # noqa: E402
-from signing.common.provider import SigningError, normalize_fingerprint  # noqa: E402
+from signing.common.policy import load_policy  # noqa: E402
+from signing.common.provider import SigningError, normalize_fingerprint, registered_providers  # noqa: E402
+from signing.providers import ad_hoc, apple_developer_id  # noqa: E402,F401  (register the macOS providers)
 from signing.providers.existing_keystore import ExistingKeystoreProvider  # noqa: E402
 
 
@@ -107,6 +110,20 @@ def cmd_authorized(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_provider(args: argparse.Namespace) -> int:
+    """Print the provider configured for a platform in tool/signing/policy.json (the workflow reads this)."""
+    entry = load_policy()["signing"].get(args.purpose.replace("-", "_"))
+    if not entry:
+        print(f"::error::no signing entry for {args.purpose!r} in tool/signing/policy.json", file=sys.stderr)
+        return 1
+    provider = entry["provider"]
+    if args.require_registered and provider not in registered_providers() and provider != "self_signed":
+        print(f"::error::provider {provider!r} has no implementation; registered: {registered_providers()}", file=sys.stderr)
+        return 1
+    print(provider)
+    return 0
+
+
 def cmd_verify_android(args: argparse.Namespace) -> int:
     accepted = authorized("android")
     apksigner = find_apksigner(args.apksigner)
@@ -163,6 +180,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--purpose", required=True)
     p.add_argument("--require", action="store_true", help="fail when there is none")
     p.set_defaults(func=cmd_authorized)
+
+    p = sub.add_parser("provider", help="print the signing provider configured for a platform")
+    p.add_argument("--purpose", required=True)
+    p.add_argument("--require-registered", action="store_true", help="fail for a provider that has no implementation")
+    p.set_defaults(func=cmd_provider)
 
     p = sub.add_parser("verify-android")
     p.add_argument("--apk", nargs="+", required=True)
