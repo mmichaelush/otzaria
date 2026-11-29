@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import glob
-import hashlib
 import os
 import sys
 import zipfile
@@ -39,6 +38,7 @@ from signing.common.policy import load_policy  # noqa: E402
 from signing.common.provider import SigningError, normalize_fingerprint, registered_providers  # noqa: E402
 from signing.providers import ad_hoc, apple_developer_id  # noqa: E402,F401  (register the macOS providers)
 from signing.providers.existing_keystore import ExistingKeystoreProvider  # noqa: E402
+from signing.release.sums import sha256_file  # noqa: E402
 
 
 def environment() -> str:
@@ -81,14 +81,6 @@ def find_apksigner(explicit: str | None = None) -> str:
         if candidate and os.path.exists(candidate):
             return candidate
     raise SigningError("apksigner not found: set ANDROID_SDK_ROOT, APKSIGNER or --apksigner")
-
-
-def sha256_file(path: str | Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def verify_apk(path: Path, accepted: set[str], apksigner: str) -> str:
