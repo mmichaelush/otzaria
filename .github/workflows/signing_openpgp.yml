@@ -50,19 +50,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      # The repo's own setup action: Flutter SDK + pub caches, and on Linux the GTK headers that
+      # the native-assets build hooks (super_native_extensions) need even for a plain unit test.
+      - name: Setup Flutter
+        uses: ./.github/actions/setup-flutter
         with:
-          channel: stable
           flutter-version: 3.47.9
-          cache: true
 
       - name: Show the gpg used as oracle
         shell: bash   # Git Bash on Windows carries gpg
         run: |
           gpg --version | head -1 || echo "gpg missing, so the live-gpg test is skipped (the committed table is still checked)"
 
+      # a git dependency has paths longer than 260 characters (flutter_local_notifications)
+      - name: Allow long paths for git dependencies
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.longpaths true
+
       - name: Resolve dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Tests (committed matrix, forged keys, lifecycle, fuzz, fixtures)
         run: flutter test test/update/signature --reporter expanded
