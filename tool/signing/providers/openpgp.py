@@ -38,6 +38,8 @@ class OpenPgpProvider(SigningProvider):
         secretKey / passphrase   armored secret subkey and its passphrase (sign only)
         publicKeyFile            armored public key used by verify() (default: the
                                  key imported by initialize())
+        revokedSubkeys           signing-subkey fingerprints that are never accepted, even when the
+                                 public key in front of the verifier predates their revocation
     """
 
     def __init__(self, config: Mapping[str, object]):
@@ -136,6 +138,9 @@ class OpenPgpProvider(SigningProvider):
                 raise SigningError(f"{path.name}: signature is not acceptable ({bad.split()[1]})")
         validsig = next(l for l in status.splitlines() if l.startswith("[GNUPG:] VALIDSIG"))
         fields = validsig.split()
+        revoked = {normalize_fingerprint(str(f)) for f in (self.config.get("revokedSubkeys") or [])}  # type: ignore[union-attr]
+        if normalize_fingerprint(fields[2]) in revoked:
+            raise SigningError(f"{path.name}: signed by a revoked signing subkey ({fields[2]})")
         primary = normalize_fingerprint(fields[11] if len(fields) > 11 else fields[2])
         if primary not in self._authorized():
             raise SigningError(f"{path.name} is signed by an unauthorized key: {primary}")
