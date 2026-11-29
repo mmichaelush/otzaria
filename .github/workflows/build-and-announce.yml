@@ -603,6 +603,16 @@ jobs:
             --dir "build\windows\x64\runner\Release" --architecture x64
           if ($LASTEXITCODE -ne 0) { throw "release stamp failed" }
 
+      # כל שינוי בתיקיית ההפצה נעשה לפני החתימה: העץ שנחתם ומאומת הוא העץ שנארז, מותקן ומתפרס.
+      # zstd.exe הוא קובץ צד שלישי בלי חתימה: הגרסה וה-SHA-256 מקובעים ב-components.json
+      # (stage_third_party.ps1, אותו מקור ל-x64, ל-ARM64 ולמתקיני ה-FULL) והמאמת אוכף את הקיבוע.
+      # אופטימיזציה בלבד: בלעדיו העדכון נשאר המתקין המלא.
+      - name: Stage pinned third-party tools (x64)
+        id: stage_third_party_x64
+        continue-on-error: true
+        shell: pwsh
+        run: ./tool/signing/windows/stage_third_party.ps1 -Destination "build\windows\x64\runner\Release" -Tool zstd.exe
+
       # חתימת קוד (docs/security/code-signing.md): רצה רק כשהסוד קיים (הרצה ידנית
       # עם מפתחות החתימה). בלעדיו הבנייה זהה לקודמת. התעודה נטענת לחנות זמנית
       # בלי אפשרות ייצוא ומוסרת בסוף (remove_certificate), גם בכישלון.
@@ -619,17 +629,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'no authorized Windows signing key in the keyring' }
           ./tool/signing/windows/import_certificate.ps1 -ExpectedSha256 $fingerprints
 
-      # כל קובץ PE חדש של אוצריא נחתם אחרי הקומפילציה והחותם (Stamp) ולפני האריזה:
-      # ה-ZIP, המתקינים והמניפסט נגזרים מהתיקייה הזו. חתימות ספק קיימות לא נדרסות;
-      # flutter_windows.dll (המנוע המותאם, SHA-256 מקובע) אינו נחתם.
+      # כל קובץ PE חדש של אוצריא נחתם אחרי שכל שינוי בתיקייה הסתיים (קומפילציה, מעדכן, חותם,
+      # zstd מקובע) ולפני האריזה, ומיד אחריו מאומת מול components.json: רשימת הרכיבים הקובעת מי
+      # חייב חתימת אוצריא, מי חתימת ספק מורשית, מי קובץ צד שלישי מקובע ב-SHA-256, והמנוע המותאם.
+      # ה-ZIP, המתקינים והמניפסט נגזרים מהתיקייה הזו ואיש אינו נוגע בה אחרי השלב.
       - name: Sign the Windows binaries (x64)
         if: env.SIGN_WINDOWS == 'true'
         shell: pwsh
         run: |
-          ./tool/signing/windows/sign_tree.ps1 -Root "build\windows\x64\runner\Release" -Exclude flutter_windows.dll
+          ./tool/signing/windows/sign_tree.ps1 -Root "build\windows\x64\runner\Release"
           ./tool/signing/windows/verify_signatures.ps1 -Root "build\windows\x64\runner\Release" `
-            -ExpectedSha256 $env:WINDOWS_SIGNING_SHA256 -AllowUnsigned flutter_windows.dll -AllowVendorSignatures
+            -ExpectedSha256 $env:WINDOWS_SIGNING_SHA256 -EngineSha256 $env:PATCHED_FLUTTER_DLL_SHA256
           if ($LASTEXITCODE -ne 0) { throw 'Windows signature verification failed' }
+
+      # ה-job של המתקין הרגיל מאמת שוב את העץ שהוא מפרס מה-ZIP, וצריך את חותם המנוע.
+      - name: Record the pinned engine hash (x64)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path engine-pin | Out-Null
+          Set-Content -LiteralPath engine-pin\engine-sha256-x64.txt -Value $env:PATCHED_FLUTTER_DLL_SHA256 -NoNewline
+
+      - name: Upload the engine pin (x64)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: otzaria-engine-pin-x64
+          path: engine-pin/engine-sha256-x64.txt
 
       - name: Zip Windows build
         shell: pwsh
@@ -677,21 +701,6 @@ jobs:
           Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "installer\MicrosoftEdgeWebview2Setup.exe"
           $size = [math]::Round((Get-Item "installer\MicrosoftEdgeWebview2Setup.exe").Length / 1MB, 2)
           Write-Host "MicrosoftEdgeWebview2Setup.exe downloaded successfully ($size MB)"
-
-      # zstd הוא מה שמאפשר את העדכון המצומצם אצל המשתמש: הוא פורס את חבילת
-      # העדכון ומחיל את ה-patch. מועתק הבינארי שכבר ירד לצורך המתקין המלא —
-      # אין כאן הורדה שנייה. הוא נכנס לתיקיית הבנייה, ולכן נארז למתקין
-      # (otzaria.iss אורז Release\*), ל-ZIP ולמניפסט קובצי ההתקנה בלי שינוי
-      # בשום סקריפט. אופטימיזציה בלבד: בלעדיו העדכון נשאר המתקין המלא.
-      - name: Stage zstd for small updates (x64)
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          Copy-Item installer\zstd.exe build\windows\x64\runner\Release\zstd.exe -Force
-          # ה-ZIP נארז לפני ש-zstd הוכן, ולכן הוא מתווסף אליו כאן: המניפסט
-          # נגזר מתיקיית הבנייה, והשניים חייבים לתאר אותה קבוצת קבצים.
-          Compress-Archive -Path build\windows\x64\runner\Release\zstd.exe -Update -DestinationPath otzaria-windows.zip
-          Write-Host "zstd.exe staged for differential updates"
 
       # המתקין הרגיל נבנה ב-build_windows_installer: הוא מטמיע את מניפסטי חלקי
       # הספרייה והאינדקס, שנבנים ב-build_library_assets.
@@ -1049,6 +1058,18 @@ jobs:
             --dir "build\windows\arm64\runner\Release" --architecture arm64
           if ($LASTEXITCODE -ne 0) { throw "release stamp failed" }
 
+      # כל שינוי בתיקיית ההפצה נעשה לפני החתימה: העץ שנחתם ומאומת הוא העץ שנארז, מותקן ומתפרס.
+      # zstd.exe הוא קובץ צד שלישי בלי חתימה: הגרסה וה-SHA-256 מקובעים ב-components.json
+      # (stage_third_party.ps1, אותו מקור ל-x64, ל-ARM64 ולמתקיני ה-FULL) והמאמת אוכף את הקיבוע.
+      # אופטימיזציה בלבד: בלעדיו העדכון נשאר המתקין המלא. גם ב-ARM64 זה zstd.exe של x64
+      # (Windows on ARM מריץ אותו באמולציה, והוא פורס רק כמה מגה-בתים בעדכון): הקיבוע הוא של
+      # הבינארי הזה, והוא זהה בייט-לבייט לזה שב-x64 ולזה שבמתקיני ה-FULL.
+      - name: Stage pinned third-party tools (ARM64)
+        id: stage_third_party_arm64
+        continue-on-error: true
+        shell: pwsh
+        run: ./tool/signing/windows/stage_third_party.ps1 -Destination "build\windows\arm64\runner\Release" -Tool zstd.exe
+
       # חתימת קוד (docs/security/code-signing.md): רצה רק כשהסוד קיים (הרצה ידנית
       # עם מפתחות החתימה). בלעדיו הבנייה זהה לקודמת. התעודה נטענת לחנות זמנית
       # בלי אפשרות ייצוא ומוסרת בסוף (remove_certificate), גם בכישלון.
@@ -1065,39 +1086,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'no authorized Windows signing key in the keyring' }
           ./tool/signing/windows/import_certificate.ps1 -ExpectedSha256 $fingerprints
 
-      # כל קובץ PE חדש של אוצריא נחתם אחרי הקומפילציה והחותם (Stamp) ולפני האריזה:
-      # ה-ZIP, המתקינים והמניפסט נגזרים מהתיקייה הזו. חתימות ספק קיימות לא נדרסות;
-      # flutter_windows.dll (המנוע המותאם, SHA-256 מקובע) אינו נחתם.
+      # כל קובץ PE חדש של אוצריא נחתם אחרי שכל שינוי בתיקייה הסתיים (קומפילציה, מעדכן, חותם,
+      # zstd מקובע) ולפני האריזה, ומיד אחריו מאומת מול components.json: רשימת הרכיבים הקובעת מי
+      # חייב חתימת אוצריא, מי חתימת ספק מורשית, מי קובץ צד שלישי מקובע ב-SHA-256, והמנוע המותאם.
+      # ה-ZIP, המתקינים והמניפסט נגזרים מהתיקייה הזו ואיש אינו נוגע בה אחרי השלב.
       - name: Sign the Windows binaries (ARM64)
         if: env.SIGN_WINDOWS == 'true'
         shell: pwsh
         run: |
-          ./tool/signing/windows/sign_tree.ps1 -Root "build\windows\arm64\runner\Release" -Exclude flutter_windows.dll
+          ./tool/signing/windows/sign_tree.ps1 -Root "build\windows\arm64\runner\Release"
           ./tool/signing/windows/verify_signatures.ps1 -Root "build\windows\arm64\runner\Release" `
-            -ExpectedSha256 $env:WINDOWS_SIGNING_SHA256 -AllowUnsigned flutter_windows.dll -AllowVendorSignatures
+            -ExpectedSha256 $env:WINDOWS_SIGNING_SHA256 -EngineSha256 $env:PATCHED_FLUTTER_DLL_SHA256
           if ($LASTEXITCODE -ne 0) { throw 'Windows signature verification failed' }
 
-      # אותו zstd.exe של x64 בדיוק: facebook/zstd אינו מפרסם בינארי
-      # Windows-ARM64, ו-Windows on ARM מריץ x64 באמולציה. הוא פורס כמה
-      # מגה-בתים בעדכון, ולכן האטת האמולציה חסרת משמעות. בלעדיו הבדיקה
-      # `differentialUpdateSupported` נכשלת וכל עדכון ARM64 הוא המתקין המלא.
-      - name: Stage zstd for small updates (ARM64)
-        continue-on-error: true
+      # ה-job של המתקין הרגיל מאמת שוב את העץ שהוא מפרס מה-ZIP, וצריך את חותם המנוע.
+      - name: Record the pinned engine hash (ARM64)
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $apiHeaders = @{ Authorization = "Bearer $env:GH_TOKEN" }
-          $zstdRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/facebook/zstd/releases/latest" -Headers $apiHeaders
-          $zstdAsset = $zstdRelease.assets | Where-Object { $_.name -like "zstd-*-win64.zip" } | Select-Object -First 1
-          if (-not $zstdAsset) { throw "Could not find win64 zstd asset in latest release" }
-          Invoke-WebRequest -Uri $zstdAsset.browser_download_url -OutFile "$env:RUNNER_TEMP\zstd-win64.zip" -UseBasicParsing
-          Expand-Archive -Path "$env:RUNNER_TEMP\zstd-win64.zip" -DestinationPath "$env:RUNNER_TEMP\zstd_tmp" -Force
-          $zstdExe = Get-ChildItem -Path "$env:RUNNER_TEMP\zstd_tmp" -Filter "zstd.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $zstdExe) { throw "zstd.exe was not found inside downloaded archive" }
-          Copy-Item -Path $zstdExe -Destination "build\windows\arm64\runner\Release\zstd.exe" -Force
-          Write-Host "zstd.exe (x64, emulated) staged for differential updates"
+          New-Item -ItemType Directory -Force -Path engine-pin | Out-Null
+          Set-Content -LiteralPath engine-pin\engine-sha256-arm64.txt -Value $env:PATCHED_FLUTTER_DLL_SHA256 -NoNewline
+
+      - name: Upload the engine pin (ARM64)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: otzaria-engine-pin-arm64
+          path: engine-pin/engine-sha256-arm64.txt
 
       - name: Zip Windows ARM64 build
         shell: pwsh
@@ -3024,6 +3037,8 @@ jobs:
             Copy-Item $index[0].FullName installer\library_index.manifest.json -Force
             Copy-Item installer-inputs\tools\zstd.exe installer\zstd.exe -Force
             Copy-Item installer-inputs\tools\7za.exe installer\7za.exe -Force
+            # הכלים שעברו בין ה-jobs כארטיפקט חייבים להתאים לקיבוע ב-components.json.
+            ./tool/signing/windows/stage_third_party.ps1 -VerifyOnly -Destination installer -Tool zstd.exe,7za.exe
           }
 
       # תוספים מצורפים — כמו בשאר מתקיני Windows (docs/bundled_plugins.md).
@@ -3046,6 +3061,33 @@ jobs:
           $fingerprints = @(python tool/signing/cli.py authorized --purpose windows --require)
           if ($LASTEXITCODE -ne 0) { throw 'no authorized Windows signing key in the keyring' }
           ./tool/signing/windows/import_certificate.ps1 -ExpectedSha256 $fingerprints
+
+      # העץ שהמתקינים אורזים הוא העץ שנפרס מה-ZIP: מאמתים אותו שוב מול components.json, כדי
+      # שכל פער בין מה שנחתם ב-build_windows למה שנארז במתקין ייתפס כאן ולא אצל המשתמש.
+      - name: Download the engine pins
+        if: env.SIGN_WINDOWS == 'true'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: otzaria-engine-pin-*
+          path: installer-inputs/engine-pins
+          merge-multiple: true
+
+      - name: Verify the signed trees the installers are built from
+        if: env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        env:
+          ARM64_RESULT: ${{ needs.build_windows_arm64.result }}
+        run: |
+          $pin = (Get-Content installer-inputs\engine-pins\engine-sha256-x64.txt -Raw).Trim()
+          ./tool/signing/windows/verify_signatures.ps1 -Root "build\windows\x64\runner\Release" `
+            -ExpectedSha256 $env:WINDOWS_SIGNING_SHA256 -EngineSha256 $pin
+          if ($LASTEXITCODE -ne 0) { throw 'the x64 tree the installers are built from does not verify' }
+          if ($env:ARM64_RESULT -eq 'success') {
+            $pin = (Get-Content installer-inputs\engine-pins\engine-sha256-arm64.txt -Raw).Trim()
+            ./tool/signing/windows/verify_signatures.ps1 -Root "build\windows\arm64\runner\Release" `
+              -ExpectedSha256 $env:WINDOWS_SIGNING_SHA256 -EngineSha256 $pin
+            if ($LASTEXITCODE -ne 0) { throw 'the ARM64 tree the installers are built from does not verify' }
+          }
 
       - name: Build regular installer
         shell: pwsh

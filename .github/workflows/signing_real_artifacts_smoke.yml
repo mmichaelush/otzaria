@@ -157,7 +157,7 @@ jobs:
           $before = @{}
           Get-ChildItem .real\tree -Recurse -File | Where-Object { '.exe', '.dll' -contains $_.Extension.ToLower() } | ForEach-Object {
             $s = Get-AuthenticodeSignature $_.FullName; $before[$_.FullName] = "$($s.Status)|$($s.SignerCertificate.Thumbprint)" }
-          ./tool/signing/windows/sign_tree.ps1 -Root .real\tree -Exclude flutter_windows.dll
+          ./tool/signing/windows/sign_tree.ps1 -Root .real\tree
           Write-Host "--- unsigned third-party files now carrying the Otzaria signature:"
           $mine = 0
           Get-ChildItem .real\tree -Recurse -File | Where-Object { $before.ContainsKey($_.FullName) } | ForEach-Object {
@@ -167,8 +167,10 @@ jobs:
           }
           Write-Host "files signed by Otzaria: $mine"
           if ($mine -lt 1) { throw 'nothing was signed in a real install tree' }
+          # the engine hash a release build pins is not known here: the published file's own hash stands in for it
+          $engine = (Get-FileHash .real\tree\flutter_windows.dll -Algorithm SHA256).Hash
           ./tool/signing/windows/verify_signatures.ps1 -Root .real\tree -ExpectedSha256 $env:TEST_SHA256 `
-            -AllowUnsigned flutter_windows.dll -AllowVendorSignatures -TrustCertificate $env:TEST_CER
+            -EngineSha256 $engine -TrustCertificate $env:TEST_CER
           if ($LASTEXITCODE -ne 0) { throw 'verification of the signed real tree failed' }
           if ((Get-AuthenticodeSignature .real\tree\flutter_windows.dll).Status -ne 'NotSigned') { Write-Host '(flutter_windows.dll carries an upstream signature: kept)' }
       - name: The signed otzaria.exe still starts
