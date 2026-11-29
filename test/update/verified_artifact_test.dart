@@ -247,8 +247,11 @@ void main() {
         expect(script, contains('ditto -x -k "\$WORK/update.zip"'));
         final file = File(p.join(tmp.path, 'u.command'))
           ..writeAsStringSync(script);
-        final syntax = await Process.run('bash', ['-n', file.path]);
-        expect(syntax.exitCode, 0, reason: '${syntax.stderr}');
+        if (!Platform.isWindows) {
+          // (on Windows runners `bash` may be WSL, which cannot read the path)
+          final syntax = await Process.run('bash', ['-n', file.path]);
+          expect(syntax.exitCode, 0, reason: '${syntax.stderr}');
+        }
         expect(
           buildMacUpdateScript(
             zipPath: '/tmp/otzaria.zip',
