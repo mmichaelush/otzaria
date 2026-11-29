@@ -542,7 +542,7 @@ var
   ZmanenuTag: String;
   ZmanenuName, ZmanenuSha, ZmanenuUrl: TArrayOfString;
   ZmanenuSize: TInt64Array;
-  { חלקים: מניפסט החלקים ({tmp}\ZmanenuPartsFile) נכתב אחריהם. }
+  { חלקים: מניפסט החלקים (הקובץ ZmanenuPartsFile בתיקיית tmp) נכתב אחריהם. אסור לכתוב כאן סוגריים מסולסלים: הם סוגרים את ההערה. }
   ZmanenuSplit: Boolean;
   ZmanenuChecked: Boolean;
   { השורה בעמוד ההצעות, -1 כשאינה מוצגת. }
