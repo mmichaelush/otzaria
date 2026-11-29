@@ -22,6 +22,12 @@ jobs:
     name: Build and publish to Google Play production
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # id-token ו-attestations נדרשים ל-Attestation של ה-AAB; בקריאה מ-build-and-announce.yml
+    # ה-job הקורא (trigger_google_play_deploy) חייב להעניק אותם.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     env:
       RUSTUP_HOME: ${{ github.workspace }}/.rustup
       CARGO_HOME: ${{ github.workspace }}/.cargo
@@ -233,6 +239,32 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build appbundle --release --flavor play
+
+      # מפתח ה-Upload הוא אותו מפתח Gradle (signingConfigs.release) שחותם את ה-APK הישיר; Google
+      # מחתימה מחדש את מה שהיא מפיצה במפתח Play App Signing (לא נמצא במאגר). נבדק: החבילה
+      # חתומה v1 ב-jarsigner, כל רשומה בה מכוסה, והחותם הוא המפתח המורשה ב-keyring.
+      - name: Verify the AAB signature (upload key)
+        shell: bash
+        env:
+          SIGNING_ENVIRONMENT: ${{ vars.SIGNING_ENVIRONMENT }}
+          SIGNING_TEST_FINGERPRINTS_ANDROID: ${{ vars.SIGNING_TEST_FINGERPRINTS_ANDROID }}
+          SIGNING_TEST_FINGERPRINTS_ANDROID_AAB: ${{ vars.SIGNING_TEST_FINGERPRINTS_ANDROID_AAB }}
+        run: python3 tool/signing/cli.py verify-android-aab --aab build/app/outputs/bundle/playRelease/app-play-release.aab
+
+      # הוכחת מקור הבנייה של הקובץ שמועלה ל-Google Play. vars.ATTESTATIONS=off רק לפורקים בלי היכולת.
+      - name: Attest the AAB that is uploaded to Google Play
+        if: vars.ATTESTATIONS != 'off'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build/app/outputs/bundle/playRelease/app-play-release.aab
+
+      - name: Keep the uploaded AAB for audit
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: otzaria-play-aab
+          path: build/app/outputs/bundle/playRelease/app-play-release.aab
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Recheck Latest before publishing to the store
         env:

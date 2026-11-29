@@ -2411,6 +2411,17 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
+      # הקובץ שאומת הוא בדיוק הקובץ שנרשם כמועלה לשחרור (אותו SHA-256), ולא עותק אחר.
+      - name: The uploaded APK is the verified file
+        if: needs.prepare_release.outputs.release_id != ''
+        shell: bash
+        env:
+          SIGNING_ENVIRONMENT: ${{ vars.SIGNING_ENVIRONMENT }}
+          SIGNING_TEST_FINGERPRINTS_ANDROID: ${{ vars.SIGNING_TEST_FINGERPRINTS_ANDROID }}
+        run: >-
+          python3 tool/signing/cli.py verify-android
+          --apk build/android-release/otzaria-android.apk --uploaded-record release-record
+
       - name: Final cleanup
         if: always()
         run: |
@@ -2496,7 +2507,7 @@ jobs:
           rm -rf full_installer
           df -h .
           # הנכס שיועלה חייב להכיל בדיוק את ה-APK שאומת, חתום במפתח המורשה.
-          python3 tool/signing/cli.py verify-android-zip --zip otzaria-android-full*.zip --apk-sha256 "$apk_sha256"
+          python3 tool/signing/cli.py verify-android-zip --zip otzaria-android-full*.zip --apk-sha256 "$apk_sha256" --apk-name otzaria-android.apk
 
       - name: Upload Android FULL bundle
         uses: actions/upload-artifact@v7.0.2
