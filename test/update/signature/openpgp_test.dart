@@ -15,7 +15,12 @@ Uint8List _bytes(String name) =>
 String _fp(String name) => _fixture(name).trim();
 
 void main() {
-  final now = DateTime.now().toUtc();
+  // The fixtures were signed at epoch 1795945182 (2026-11-29) and their signing subkey lives
+  // one year: a pinned clock keeps these tests valid after the fixtures' expiry.
+  final now = DateTime.fromMillisecondsSinceEpoch(
+    (1795945182 + 3600) * 1000,
+    isUtc: true,
+  );
   final sums = _bytes('SHA256SUMS');
   final key = parsePublicKeyBlock(_fixture('release-key.asc'));
 
