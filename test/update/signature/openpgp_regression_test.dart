@@ -80,11 +80,11 @@ void main() {
     });
 
     test('duplicate creation-time subpackets are ambiguous and rejected', () {
-      final sig = _goodSig(
-        spec.subkey,
-        extra: [sCreated(_sigTime - 5)],
+      final sig = _goodSig(spec.subkey, extra: [sCreated(_sigTime - 5)]);
+      expect(
+        () => _verify(_bundle(spec.packets()), sig),
+        _rejects('duplicated'),
       );
-      expect(() => _verify(_bundle(spec.packets()), sig), _rejects());
     });
 
     test(
@@ -286,7 +286,7 @@ void main() {
       ]);
       expect(
         () => _verify(_bundle(packets), _goodSig(spec.subkey)),
-        _rejects(),
+        _rejects('self-signature'),
       );
     });
 
@@ -312,7 +312,7 @@ void main() {
         packet(13, utf8.encode(spec.uid)),
         spec.certPacket(),
       ]);
-      expect(() => _bundle(packets), _rejects());
+      expect(() => _bundle(packets), _rejects('trailing'));
     });
   });
 
@@ -324,7 +324,7 @@ void main() {
         created: _sigTime,
         trailingBytes: [0x00, 0x01],
       );
-      expect(() => _verify(_bundle(spec.packets()), sig), _rejects());
+      expect(() => _verify(_bundle(spec.packets()), sig), _rejects('trailing'));
     });
 
     test('a signature MPI that lies about its bit length is refused', () {
@@ -338,7 +338,14 @@ void main() {
       );
       expect(
         () => _verify(_bundle(spec.packets()), packet(2, body)),
-        _rejects(),
+        throwsA(
+          predicate(
+            (e) =>
+                e is OpenPgpException &&
+                (e.message.contains('non-canonical') ||
+                    e.message.contains('trailing')),
+          ),
+        ),
       );
     });
 

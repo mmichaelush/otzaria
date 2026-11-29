@@ -476,7 +476,7 @@ class OpenPgpPublicKey {
       throw OpenPgpException('trailing bytes after the RSA public key');
     }
     if (n.value.bitLength < minimumRsaBits) {
-      throw OpenPgpException(
+      throw OpenPgpUnsupportedException(
         'RSA key is only ${n.value.bitLength} bits (minimum $minimumRsaBits)',
       );
     }
