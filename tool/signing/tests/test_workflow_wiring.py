@@ -141,7 +141,8 @@ class WorkflowWiringTest(unittest.TestCase):
         for name in with_oidc:
             block = self.jobs[name]
             self.assertIn("attestations: write", block, name)
-            self.assertIn("contents: write", block, name)  # job-level permissions replace the inherited ones
+            # job-level permissions replace the inherited ones; the pass-through caller needs no write access
+            self.assertIn("contents: read" if name == "trigger_google_play_deploy" else "contents: write", block, name)
 
     def test_every_uploading_job_attests_its_record(self):
         for name in self.ATTEST_JOBS:
@@ -162,12 +163,14 @@ class WorkflowWiringTest(unittest.TestCase):
         self.assertIn("subject-checksums", action)
 
     def test_the_signing_policy_runs_first_so_a_failure_stops_every_downstream_job(self):
-        order = [n for n, _ in steps(self.jobs["bump_version"])]
-        self.assertLess(order.index("Check the signing policy for this run"), order.index("Resolve the library release for this run"))
-        body = dict(steps(self.jobs["bump_version"]))["Check the signing policy for this run"]
+        order = [n for n, _ in steps(self.jobs["signing_preflight"])]
+        self.assertEqual(order[-1], "Check the signing policy for this run")
+        body = dict(steps(self.jobs["signing_preflight"]))["Check the signing policy for this run"]
         self.assertNotIn("continue-on-error", body.split("run:", 1)[0])
         self.assertNotIn("${{", body.split("run:", 1)[1])  # values reach the script through env only
-        # every job that gates on the build stack depends on bump_version
+        # bump_version (which pushes a commit) waits for it; every job that gates on the build stack
+        # depends on bump_version, so a failed preflight stops everything before anything is built
+        self.assertIn("needs: [signing_preflight]", self.jobs["bump_version"])
         for name in ("build_windows", "build_linux", "build_android", "build_macos", "prepare_release"):
             self.assertIn("bump_version", self.jobs[name].split("steps:", 1)[0], name)
 
@@ -190,11 +193,16 @@ class WorkflowWiringTest(unittest.TestCase):
         self.assertLess(sign, order.index("Attest the signed manifests and verification files"))
         self.assertLess(sign, order.index("Publish the release"))
         body = dict(steps(self.jobs["create_release"]))["Sign the release manifests and publish the verification files"]
-        # SHA256SUMS is built after the other signature files are uploaded, so it covers them
-        self.assertLess(body.index("--only manifest"), body.index("--only sums"))
-        self.assertLess(body.index("signing-record-1"), body.index("--only sums"))
-        self.assertIn("check-draft", body)
+        self.assertIn("tool/signing/release/sign_and_upload.sh", body)
         self.assertNotIn("continue-on-error", body.split("run:", 1)[0])
+        # the script is the one the real end-to-end validation workflow runs: SHA256SUMS is built after the
+        # other signature files are uploaded, so it covers them
+        script = (WORKFLOW.parents[2] / "tool" / "signing" / "release" / "sign_and_upload.sh").read_text(encoding="utf-8")
+        self.assertLess(script.index("--only manifest"), script.index("--only sums"))
+        self.assertLess(script.index("signing-record-1"), script.index("--only sums"))
+        self.assertIn("check-draft", script)
+        e2e = (WORKFLOW.parent / "signing_e2e_validation.yml").read_text(encoding="utf-8")
+        self.assertIn("tool/signing/release/sign_and_upload.sh", e2e)
 
 if __name__ == "__main__":
     unittest.main()

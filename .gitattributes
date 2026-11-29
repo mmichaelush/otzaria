@@ -34,3 +34,4 @@ tool/ui_lint/baseline.json text eol=lf
 test/update/signature/fixtures/** -text
 test/update/signature/matrix/** -text
 tool/signing/keys/** -text
+tool/signing/tests/fixtures/attestation/** -text

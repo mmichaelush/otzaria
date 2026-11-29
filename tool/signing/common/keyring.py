@@ -91,6 +91,12 @@ def validate_keyring(keyring: Any) -> None:
             problems.append(f"{key_id}: notAfter must be after notBefore")
         if key.get("status") == "active" and key.get("environment") == "production" and not_after is None:
             problems.append(f"{key_id}: an active production key needs notAfter")
+        artifacts = key.get("artifacts")
+        if artifacts is not None and (
+            key.get("purpose") != "android" or not isinstance(artifacts, list) or not artifacts
+            or any(a not in ("apk", "aab-upload", "play-app-signing") for a in artifacts)
+        ):
+            problems.append(f"{key_id}: artifacts is for android entries only: a non-empty list of apk, aab-upload, play-app-signing")
         if key.get("status") == "revoked":
             if "revokedAt" not in key:
                 problems.append(f"{key_id}: a revoked key needs revokedAt (YYYY-MM-DD)")

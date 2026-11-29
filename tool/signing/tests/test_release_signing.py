@@ -204,6 +204,38 @@ class VerifyDocTest(unittest.TestCase):
         self.assertNotIn(A.SUMS_NAME, S.build_sums(assets), "...while SHA256SUMS itself still must not list them")
 
 
+class EvidenceCommandTest(unittest.TestCase):
+    def test_evidence_is_recorded_per_file_and_bound_to_its_bytes(self):
+        import json as _json
+        import tempfile as _tempfile
+        from signing.release import cli as release_cli
+        from signing.release import gate as G
+
+        with _tempfile.TemporaryDirectory() as tmp:
+            record = Path(tmp) / "record"
+            installer = Path(tmp) / "otzaria-1.0-windows.exe"
+            installer.write_bytes(b"installer bytes")
+            args = ["evidence", "--record-dir", str(record), "--file", str(installer), "--method", "authenticode", "--signer", "ab:" * 15 + "ab"]
+            self.assertEqual(release_cli.main(args), 0)
+            entries = _json.loads((record / G.EVIDENCE_FILE).read_text())
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["sha256"], S.sha256_file(installer))
+            self.assertEqual(entries[0]["method"], "authenticode")
+            self.assertTrue(entries[0]["verified"])
+            # recording the same file again replaces, it does not duplicate
+            installer.write_bytes(b"changed")
+            self.assertEqual(release_cli.main(args), 0)
+            entries = _json.loads((record / G.EVIDENCE_FILE).read_text())
+            self.assertEqual([e["sha256"] for e in entries], [S.sha256_file(installer)])
+            # the gate reads exactly this file
+            self.assertEqual(set(G.load_evidence([record])), {"otzaria-1.0-windows.exe"})
+
+    def test_evidence_for_a_missing_file_is_refused(self):
+        from signing.release import cli as release_cli
+
+        self.assertEqual(release_cli.main(["evidence", "--record-dir", "nowhere", "--file", "does-not-exist.exe", "--method", "rpm"]), 1)
+
+
 def run(args, **kw):
     return subprocess.run(args, capture_output=True, text=True, **kw)
 
