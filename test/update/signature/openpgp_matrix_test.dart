@@ -21,7 +21,11 @@ import 'package:otzaria/update/signature/openpgp.dart';
 
 import 'support/gpg_oracle.dart';
 
-const String _dir = 'test/update/signature/matrix';
+/// OPENPGP_MATRIX_DIR points at a freshly generated matrix (CI regenerates it with the runner's
+/// own gpg: tool/signing/tests/make_openpgp_matrix.sh <dir>); default: the committed one.
+final String _dir =
+    Platform.environment['OPENPGP_MATRIX_DIR'] ??
+    'test/update/signature/matrix';
 
 Uint8List _bytes(String name) => File('$_dir/$name').readAsBytesSync();
 String _text(String name) => latin1.decode(_bytes(name));
@@ -68,6 +72,17 @@ void main() {
     expect(cases.length, greaterThanOrEqualTo(60));
     final ids = cases.map((c) => c['id']).toSet();
     expect(ids.length, cases.length, reason: 'case ids are unique');
+  });
+
+  test('the key made by the project key script is RSA-4096 with one signing subkey', () {
+    // tool/signing/scripts/new_openpgp_keys.sh --test: certify-only primary + signing subkey
+    final ring = OpenPgpKeyring.parse(_text('script.key.asc'));
+    expect(ring.bundles, hasLength(1));
+    final bundle = ring.bundles.single;
+    expect(bundle.primary.modulus.bitLength, 4096);
+    expect(bundle.subkeyFingerprints, hasLength(1));
+    expect(bundle.primaryRevoked, isFalse);
+    expect(bundle.updated, isNotNull);
   });
 
   group('verdict table (gpg recorded vs Dart)', () {
