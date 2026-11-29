@@ -763,17 +763,44 @@ jobs:
           }
           Write-Host "Bundled DB assets cleaned up successfully"
 
+      # אימות חתימות במסייע: כשיש טביעות מקובעות (tool/verify/pinned_fingerprints.sh; ריק היום) המאמת
+      # העצמאי נבנה כאן ונארז בתוך המסייע. כמו המסייע עצמו, אלה צעדים לא-חוסמים: אם המאמת לא נבנה, ISCC
+      # נכשל ב-#error (ואין מסייע חלש שמדלג על האימות), והשחרור ממשיך בלעדיו. ריק = בלי dart ובלי שינוי.
+      - name: Pinned release-signing fingerprints (Download Assistant)
+        id: assistant_pins
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        run: echo "pins=$(bash tool/verify/pinned_fingerprints.sh)" >> "$GITHUB_OUTPUT"
+
+      # ה-dart שבא עם ה-Flutter שהותקן למעלה מספיק (dart compile exe, ללא חבילות מחוץ ל-tool/verify).
+      - name: Build the offline release verifier (Download Assistant)
+        if: steps.assistant_pins.outputs.pins != ''
+        timeout-minutes: 10
+        shell: pwsh
+        working-directory: tool/verify
+        run: |
+          dart pub get
+          if ($LASTEXITCODE -ne 0) { throw 'dart pub get failed' }
+          dart compile exe otzaria_verify.dart -o otzaria_verify.exe
+          if ($LASTEXITCODE -ne 0) { throw 'dart compile exe failed' }
+
       # כלי עזר, לא רכיב של הגרסה: כישלון כאן לא יפיל את שחרור אוצריא.
       - name: Build Download Assistant (non-fatal helper tool)
         id: download_assistant
         continue-on-error: true
         timeout-minutes: 15
         shell: pwsh
+        env:
+          ASSISTANT_PINS: ${{ steps.assistant_pins.outputs.pins }}
         run: |
           Write-Host "Building the Download Assistant helper..."
           $version = (Select-String -Path pubspec.yaml -Pattern '^version:').Line.Split(' ')[1].Split('+')[0]
           $tag = & ./tool/version/release_tag.ps1 $version '${{ github.ref }}' '${{ github.run_number }}'
           $env:OTZARIA_ASSISTANT_RELEASE_TAG = $tag
+          # ריק = המסייע נבנה בלי מאמת ובלי אימות חתימות (כמו היום); לא ריק = מצב מחמיר, והמאמת נארז
+          # מ-tool\verify\otzaria_verify.exe (ברירת המחדל של #define VerifierExe).
+          $env:OTZARIA_PINNED_FINGERPRINTS = $env:ASSISTANT_PINS
           & ./tool/release/fetch_assistant_art.ps1
           & "$env:ISCC" @(& ./tool/signing/windows/inno_args.ps1) installer\download_assistant.iss
           if ($LASTEXITCODE -ne 0) {
@@ -2123,6 +2150,11 @@ jobs:
           name: otzaria-linux-full${{ matrix.arch == 'aarch64' && '-arm64' || '' }}
           path: otzaria-linux-full${{ matrix.arch == 'aarch64' && '-arm64' || '' }}.tar.zst
 
+      # המאמת העצמאי שנארז במסייע ל-Linux (ריק = בלי מאמת, כמו היום). לא חוסם: כמו המסייע עצמו.
+      - name: Set up Dart (verifier shipped with the Linux Download Assistant)
+        if: matrix.target == 'raw'
+        uses: dart-lang/setup-dart@65eb853c7ba17dde3be364c3d2858773e7144260 # v1.7.2
+
       # כלי עזר, לא רכיב של הגרסה: כישלון כאן לא יפיל את שחרור אוצריא.
       # C + GTK3 בלבד (docs/download_assistant.md, "מסייע ההורדה ל-Linux").
       - name: Build Linux Download Assistant (non-fatal helper tool)
@@ -2140,6 +2172,9 @@ jobs:
           version=$(awk '/^version:/ {split($2, v, "+"); print v[1]; exit}' pubspec.yaml)
           tag=$(bash tool/version/release_tag.sh "$version" '${{ github.ref }}' '${{ github.run_number }}')
           export OTZARIA_ASSISTANT_RELEASE_TAG="$tag"
+          (cd tool/verify && dart pub get && dart compile exe otzaria_verify.dart -o "$RUNNER_TEMP/otzaria_verify")
+          export OTZARIA_VERIFY_BIN="$RUNNER_TEMP/otzaria_verify"
+          export OTZARIA_SIGNED_FIXTURES="$GITHUB_WORKSPACE/test/update/signature/fixtures/release"
           cd tool/download_assistant/linux
           make test
           make
@@ -2605,9 +2640,51 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
+  # אימות חתימות במסייע ל-macOS: שתי פרוסות של otzaria_verify (arm64 ו-x86_64 דרך Rosetta). job נפרד, כדי
+  # ש-setup-dart לא ישנה את ה-PATH של build_macos. כלי עזר: כישלון אינו מפיל את השחרור; בלי הפרוסות
+  # המסייע נבנה בלי מאמת כשהטביעות ריקות, ומסרב להיבנות כשהן מקובעות (build_app.sh).
+  build_macos_verifier:
+    if: "!cancelled() && needs.bump_version.result == 'success' && github.event_name != 'release' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.build_macos)"
+    needs: [bump_version]
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.bump_version.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Dart (arm64)
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          architecture: arm64
+
+      - name: Remember the arm64 Dart
+        shell: bash
+        run: echo "DART_ARM64=$DART_HOME/bin/dart" >> "$GITHUB_ENV"
+
+      - name: Set up Dart (x64, runs under Rosetta)
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          architecture: x64
+
+      - name: Compile the verifier slices
+        shell: bash
+        run: bash tool/download_assistant/macos/build_verifier.sh "$RUNNER_TEMP/verifier" "$DART_ARM64" "$DART_HOME/bin/dart"
+
+      - name: Upload the verifier slices
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: otzaria-verify-macos
+          path: ${{ runner.temp }}/verifier
+          if-no-files-found: error
+
   build_macos:
     if: "!cancelled() && needs.bump_version.result == 'success' && github.event_name != 'release' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.build_macos)"
-    needs: [bump_version, prepare_release]
+    needs: [bump_version, prepare_release, build_macos_verifier]
     runs-on: macos-latest
     permissions:
       contents: write
@@ -3075,13 +3152,32 @@ jobs:
           name: otzaria-macos-full
           path: otzaria-macos-full.tar.zst
 
+      # פרוסות המאמת מ-build_macos_verifier. בלעדיהן המסייע נבנה בלי מאמת (טביעות ריקות) או לא נבנה (מקובעות).
+      - name: Download the macOS assistant verifier (non-fatal helper tool)
+        id: download_assistant_verifier_macos
+        if: needs.build_macos_verifier.result == 'success'
+        timeout-minutes: 15
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: otzaria-verify-macos
+          path: ${{ runner.temp }}/assistant-verifier
+
+      - name: Make the verifier slices executable
+        if: steps.download_assistant_verifier_macos.outcome == 'success'
+        shell: bash
+        run: chmod +x "$RUNNER_TEMP"/assistant-verifier/*
+
       # כלי עזר, לא רכיב של הגרסה: כישלון כאן לא יפיל את שחרור אוצריא.
+      # עם המאמת בידיים הבדיקות מקצה לקצה (RealVerifierTests) חייבות לרוץ: דילוג הוא כישלון.
       - name: Test macOS Download Assistant (non-fatal helper tool)
         id: download_assistant_macos_test
         continue-on-error: true
         timeout-minutes: 15
         shell: bash
         working-directory: tool/download_assistant/macos
+        env:
+          OTZARIA_VERIFY_BIN: ${{ steps.download_assistant_verifier_macos.outcome == 'success' && format('{0}/assistant-verifier/otzaria_verify-arm64', runner.temp) || '' }}
+          OTZARIA_REQUIRE_E2E: ${{ steps.download_assistant_verifier_macos.outcome == 'success' && '1' || '' }}
         run: swift test
 
       # נבנה רק כשהבדיקות עברו: כלל בחירה שבור היה מוריד למשתמש קבצים שגויים.
@@ -3091,6 +3187,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         shell: bash
+        env:
+          OTZARIA_VERIFY_SLICES_DIR: ${{ steps.download_assistant_verifier_macos.outcome == 'success' && format('{0}/assistant-verifier', runner.temp) || '' }}
         run: |
           set -euo pipefail
           version=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)

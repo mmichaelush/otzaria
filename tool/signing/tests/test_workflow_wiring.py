@@ -135,7 +135,9 @@ class WorkflowWiringTest(unittest.TestCase):
         top = self.text.split("jobs:", 1)[0]
         self.assertNotIn("id-token", top)
         with_oidc = {n for n, b in self.jobs.items() if "id-token: write" in b}
-        self.assertEqual(with_oidc, self.ATTEST_JOBS | {"create_release"})
+        # trigger_google_play_deploy only passes the permission down: deploy-google-play.yml (a reusable workflow
+        # that now attests the AAB it uploads) cannot be granted more than its caller holds.
+        self.assertEqual(with_oidc, self.ATTEST_JOBS | {"create_release", "trigger_google_play_deploy"})
         for name in with_oidc:
             block = self.jobs[name]
             self.assertIn("attestations: write", block, name)
