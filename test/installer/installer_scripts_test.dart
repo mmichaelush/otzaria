@@ -5622,7 +5622,7 @@ void main() {
       ];
       expect(compiling, isNotEmpty);
       for (final path in compiling) {
-        final text = File(path).readAsStringSync();
+        final text = _plainIscc(File(path).readAsStringSync());
         final fetch = text.indexOf('& ./tool/release/fetch_assistant_art.ps1');
         expect(fetch, greaterThanOrEqualTo(0), reason: path);
         expect(
@@ -5726,10 +5726,21 @@ void main() {
 }
 
 /// גוף שלב [name] ב-workflow הראשי, עד השלב הבא.
+/// הקריאות ל-ISCC עוברות דרך `inno_args.ps1` (ארגומנטי החתימה של Inno). הבדיקות כאן
+/// בודקות מה נבנה ובאיזה סדר, לא את ארגומנטי החתימה (אלה נבדקים ב-
+/// `tool/signing/tests/test_workflow_wiring.py`: כל קריאת ISCC עוברת דרך inno_args.ps1),
+/// ולכן הן קוראות את הצעד בלעדיהם.
+String _plainIscc(String text) => text.replaceAll(
+  RegExp(r'\$env:ISCC" @\(& \./tool/signing/windows/inno_args\.ps1 [^\n]*?\)\) '),
+  r'$env:ISCC" ',
+);
+
 String _workflowStep(String name) {
-  final workflow = File(
-    '.github/workflows/build-and-announce.yml',
-  ).readAsStringSync().replaceAll('\r\n', '\n');
+  final workflow = _plainIscc(
+    File(
+      '.github/workflows/build-and-announce.yml',
+    ).readAsStringSync().replaceAll('\r\n', '\n'),
+  );
   final start = workflow.indexOf('- name: $name');
   expect(start, greaterThanOrEqualTo(0), reason: 'לא נמצא השלב $name');
   final next = workflow.indexOf('\n      - name: ', start + 1);
