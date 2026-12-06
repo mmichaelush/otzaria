@@ -34,7 +34,8 @@ SECRET_PRESENCE = re.compile(
 )
 SECRET_FILES = {"build-and-announce.yml"}
 # Existing, reviewed pull_request_target workflows: they never check out PR code and hold no signing secrets.
-PR_TARGET_ALLOWLIST = {"automerge.yml", "pr_labels.yml", "cleanup_pr_caches.yml"}
+# ci_required.yml only reads the GitHub API (and the default branch's scripts) and posts the "CI required" commit status.
+PR_TARGET_ALLOWLIST = {"automerge.yml", "ci_required.yml", "pr_labels.yml", "cleanup_pr_caches.yml"}
 KEY_PATH = re.compile(r"(\.pfx|\.p12|\.jks|\.keystore|\.gnupg|gnupg|keychain|secret\.asc|signing-key|/keys/)", re.I)
 TRACE = re.compile(r"(set\s+-[a-z]*x|-o\s+xtrace|Set-PSDebug\s+-Trace|ACTIONS_STEP_DEBUG)")
 SECRET_ECHO = re.compile(r"(echo|printf|Write-Host|Write-Output)[^\n]*(PFX|P12|PASSPHRASE|PASSWORD|SUBKEY|SIGNING_KEY)", re.I)
