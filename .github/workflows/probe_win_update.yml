@@ -1,0 +1,26 @@
+name: Probe Windows update test (baseline)
+on:
+  push:
+    branches: [probe/win-update-baseline]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-flutter
+        with:
+          flutter-version: 3.50.1
+      - run: flutter pub get --enforce-lockfile
+      - name: Run the concurrency test three times
+        shell: bash
+        run: |
+          rc=0
+          for i in 1 2 3; do
+            flutter test test/update/update_check_concurrency_test.dart --reporter expanded || rc=1
+          done
+          exit $rc
