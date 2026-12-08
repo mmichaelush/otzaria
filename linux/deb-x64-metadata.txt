@@ -1,0 +1,20 @@
+Version: 20261111.635
+Version: 20261129.15.1
+[36;1mgrep -q '^Homepage:' "$CONTROL_FILE" || echo 'Homepage: https://otzaria.org' >> "$CONTROL_FILE"[0m
+Maintainer: Otzaria Project <otzaria.1@gmail.com>
+Package: otzaria
+Version: 0.9.98+99803
+Maintainer: Otzaria Project <otzaria.1@gmail.com>
+Package: otzaria
+Version: 0.9.98+99803
+Homepage: https://otzaria.org
+ Maintainer: Otzaria Project <otzaria.1@gmail.com>
+ Package: otzaria
+ Version: 0.9.98+99803
+ Homepage: https://otzaria.org
+ok  deb Package = otzaria
+ok  deb Maintainer = Otzaria Project <otzaria.1@gmail.com>
+ok  deb Maintainer = Otzaria Project <otzaria.1@gmail.com>
+ok  deb Homepage = https://otzaria.org
+ok  desktop Comment = [Desktop Entry]
+ok  desktop Comment[he] = [Desktop Entry]

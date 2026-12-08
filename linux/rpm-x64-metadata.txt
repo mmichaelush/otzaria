@@ -1,0 +1,21 @@
+#1      FlutterAppPackager.package (package:flutter_app_packager/src/flutter_app_packager.dart:62:20)
+#1      FlutterAppPackager.package (package:flutter_app_packager/src/flutter_app_packager.dart:62:20)
+#1      FlutterAppPackager.package (package:flutter_app_packager/src/flutter_app_packager.dart:62:20)
+Vendor: Otzaria Project
+Packager: Otzaria Project <otzaria.1@gmail.com>
+Vendor: Otzaria Project
+Packager: Otzaria Project <otzaria.1@gmail.com>
+Name        : otzaria
+Version     : 0.9.98+99803
+License     : LicenseRef-Otzaria-Personal-Use
+Packager    : Otzaria Project <otzaria.1@gmail.com>
+Vendor      : Otzaria Project
+URL         : https://otzaria.org
+ok  rpm Name = otzaria
+ok  rpm Vendor = Otzaria Project
+ok  rpm Packager = Otzaria Project <otzaria.1@gmail.com>
+ok  rpm Packager = Otzaria Project <otzaria.1@gmail.com>
+ok  rpm License = LicenseRef-Otzaria-Personal-Use
+ok  rpm URL = https://otzaria.org
+ok  desktop Comment = [Desktop Entry]
+ok  desktop Comment[he] = [Desktop Entry]
