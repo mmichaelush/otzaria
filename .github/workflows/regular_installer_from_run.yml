@@ -1,0 +1,114 @@
+name: "Regular Windows x64 installer from an earlier build"
+
+# בונה רק את המתקין הרגיל ל-x64 מהחלקים שכבר נבנו בריצה קודמת של Build, Release and Announce,
+# עם תג שנגזר מהגרסה וממספר הריצה המקורית (כמו ה-stamp שבתוך האפליקציה).
+on:
+  push:
+    branches: [ci/win-x64-regular-installer]
+    paths: [.github/workflows/regular_installer_from_run.yml]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  SOURCE_RUN_ID: "49628783601"
+  SOURCE_RUN_NUMBER: "10"
+
+jobs:
+  regular_installer_x64:
+    runs-on: windows-2025
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download Windows app bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: otzaria-windows-zip
+          path: installer-inputs/windows
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Download installer tools
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: otzaria-windows-installer-tools
+          path: installer-inputs/tools
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Download library manifests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: otzaria-library-manifests
+          path: installer-inputs/library
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          .\installer\install_inno_setup.ps1
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup 6\ISCC.exe" -Recurse |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc) { throw 'ISCC.exe not found after installation' }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Prepare regular installer inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-ChildItem "installer-inputs\windows\*.zip" | Select-Object -First 1
+          if (-not $zip) { throw "Windows x64 app bundle is missing" }
+          $releaseDir = "build\windows\x64\runner\Release"
+          New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $releaseDir -Force
+          Remove-Item "$releaseDir\portable.marker" -Force -ErrorAction SilentlyContinue
+
+          $library = @(Get-ChildItem installer-inputs\library\*-library.tar.zst.manifest.json -ErrorAction SilentlyContinue)
+          $index = @(Get-ChildItem installer-inputs\library\*-library-index.tar.zst.manifest.json -ErrorAction SilentlyContinue)
+          if ($library.Count -ne 1 -or $index.Count -gt 1) {
+            throw "Expected one library and at most one index manifest, found $($library.Count) and $($index.Count)"
+          }
+          Copy-Item $library[0].FullName installer\library.manifest.json -Force
+          if ($index.Count -eq 1) {
+            Copy-Item $index[0].FullName installer\library_index.manifest.json -Force
+          }
+          Copy-Item installer-inputs\tools\otzaria_verify.exe installer\otzaria_verify.exe -Force
+          $pins = (& bash tool/verify/pinned_fingerprints.sh).Trim()
+          if ($LASTEXITCODE -ne 0 -or $pins -notmatch '^[0-9A-F]{40}( [0-9A-F]{40})*$') {
+            throw 'Deferred library index support requires pinned release signing fingerprints'
+          }
+          "INSTALLER_RELEASE_PINS=$pins" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Copy-Item installer-inputs\tools\zstd.exe installer\zstd.exe -Force
+          Copy-Item installer-inputs\tools\7za.exe installer\7za.exe -Force
+          ./tool/signing/windows/stage_third_party.ps1 -VerifyOnly -Destination installer -Tool zstd.exe,7za.exe
+
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:').Line.Split(' ')[1].Split('+')[0]
+          $tag = & ./tool/version/release_tag.ps1 $version 'refs/heads/dev' $env:SOURCE_RUN_NUMBER
+          Write-Host "Release tag for the installer: $tag"
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Download bundled plugins for installer (regular)
+        shell: pwsh
+        run: .\installer\download_bundled_plugins.ps1 -Platform windows
+
+      - name: Build regular installer
+        shell: pwsh
+        run: |
+          & ./tool/release/fetch_assistant_art.ps1
+          & "$env:ISCC" @(& ./tool/signing/windows/inno_args.ps1 -Required:$false) `
+            "/DReleaseTag=$env:RELEASE_TAG" "/DPinnedFingerprints=$env:INSTALLER_RELEASE_PINS" installer\otzaria.iss
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Regular installer build failed'
+          }
+
+      - name: Upload Windows installer (regular)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: otzaria-windows-installer
+          path: installer/otzaria-*-windows.exe
+          if-no-files-found: error
