@@ -83,6 +83,20 @@ class VersionPullRequestTest(unittest.TestCase):
         self.assertEqual(self.run_bump(), merged)
         self.assertEqual(self.posts, 1)
 
+    def test_before_merge_runs_once_the_pr_exists_and_before_it_is_merged(self):
+        seen = []
+        bump.publish(self.trigger, "123", before_merge=lambda trigger, head: seen.append(
+            (trigger, head, self.pr["number"], self.pr["merged_at"])))
+        self.assertEqual(seen, [(self.trigger, self.head, 1, None)])
+
+    def test_a_refusing_before_merge_stops_the_release_without_merging(self):
+        def refuse(trigger, head):
+            raise ValueError("not a version commit")
+        with self.assertRaisesRegex(ValueError, "not a version commit"):
+            bump.publish(self.trigger, "123", before_merge=refuse)
+        self.assertIsNone(self.pr["merged_at"])
+        self.assertEqual(bump.remote_head("dev"), self.trigger)
+
     def test_dev_advance_before_merge_never_creates_a_pr(self):
         bump.git("push", "-q", "origin", "HEAD:dev")
         with self.assertRaisesRegex(ValueError, "dev moved"):

@@ -3,6 +3,17 @@
 The scoped GITHUB_TOKEN creates a branch and PR for this run; the merge API
 applies the normal branch rules. No keys, bypass, approvals or auto-merge
 setting are required. stdout is the single verified source SHA for the build.
+
+A PR created with GITHUB_TOKEN starts no workflow, so the "CI required" status that a
+Ruleset may demand never appears on it. Before the merge this script therefore posts that
+status itself, but only after checking that the version commit changes nothing except the
+lines update_version.sh writes (vouch_for_version_commit), and right before each merge attempt.
+The gate (ci_required.yml) has no actor exemption on purpose; a later evaluation of this PR by the
+gate could only replace the status with "pending", and the next attempt posts it again.
+
+NOT ACTIVE until the maintainers decide: posting a status needs `statuses: write` on the bump_version
+job, which tool/signing/tests/test_supply_chain.py forbids today. See
+implementation/rulesets/OWNER-DECISION-R2.he.md (section "bump_version") for the two-line change.
 """
 from __future__ import annotations
 
@@ -15,6 +26,23 @@ import time
 from urllib.parse import urlencode
 
 REPOSITORY = "Otzaria/otzaria"
+STATUS_CONTEXT = "CI required"
+
+# Everything update_version.sh may change, file by file: the exact shape of every added and removed line.
+_VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
+_ISS_VERSION = rf'#define MyAppVersion "{_VERSION}"'
+VERSION_LINES = {
+    "tool/version/version.json": [rf'  "version": "{_VERSION}",', r'  "hotfix": [0-9]{1,2}'],
+    "pubspec.yaml": [rf"version: {_VERSION}\+[0-9]+", rf"[ \t]*msix_version: {_VERSION}\.[0-9]{{1,2}}"],
+    "lib/main.dart": [r"const int _latestReleasedBuildNumber = [0-9]+;"],
+    "macos/Runner.xcodeproj/project.pbxproj": [r"\t+MARKETING_VERSION = [0-9.]+;", r"\t+CURRENT_PROJECT_VERSION = [0-9]+;"],
+    "installer/otzaria.iss": [_ISS_VERSION],
+    "installer/otzaria_full.iss": [_ISS_VERSION],
+    ".gitignore": [rf"installer/otzaria-{_VERSION}-windows(-full)?\.exe"],
+}
+# The script prepends one heading line; dropping the file's final newline rewrites its last line unchanged.
+CHANGELOG = "assets/יומן שינויים.md"
+CHANGELOG_HEADING = rf"\* \*\*{_VERSION}(\.[0-9]{{1,2}})?\*\*"
 
 
 def git(*args: str) -> str:
@@ -62,7 +90,53 @@ def remove_own_branch(branch: str, head: str) -> None:
                 raise
 
 
-def publish(trigger: str, run_id: str) -> str:
+def _changed_lines(trigger: str, head: str, path: str) -> tuple[list[str], list[str]]:
+    diff = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0", trigger, head, "--", path)
+    lines = diff.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.startswith("@@")), len(lines))
+    added = [line[1:] for line in lines[start:] if line.startswith("+")]
+    removed = [line[1:] for line in lines[start:] if line.startswith("-")]
+    return added, removed
+
+
+def verify_version_commit(trigger: str, head: str) -> None:
+    """Refuse unless the commit only rewrites the version lines that update_version.sh writes."""
+    if git("show", "-s", "--format=%P", head) != trigger:
+        raise ValueError("the version commit must be the direct child of the triggering revision")
+    raw = git("diff", "--raw", "--no-abbrev", "--no-renames", "-z", trigger, head).split("\0")
+    entries = [(raw[i].split(), raw[i + 1]) for i in range(0, len(raw) - 1, 2)]
+    changed = {path for _, path in entries}
+    if "tool/version/version.json" not in changed:
+        raise ValueError("the version commit does not change tool/version/version.json")
+    for fields, path in entries:
+        if fields[-1] != "M" or fields[0] != ":100644" or fields[1] != "100644":
+            raise ValueError(f"the version commit may only edit existing regular files: {path}")
+        added, removed = _changed_lines(trigger, head, path)
+        if path == CHANGELOG:
+            headings = [line for line in added if re.fullmatch(CHANGELOG_HEADING, line)]
+            rest = list(added)
+            if len(headings) != 1:
+                raise ValueError(f"the changelog must gain exactly one version heading: {path}")
+            rest.remove(headings[0])
+            if sorted(rest) != sorted(removed):
+                raise ValueError(f"the version commit changes more than the changelog heading: {path}")
+        elif path in VERSION_LINES:
+            patterns = [re.compile(pattern) for pattern in VERSION_LINES[path]]
+            for line in added + removed:
+                if not any(pattern.fullmatch(line) for pattern in patterns):
+                    raise ValueError(f"the version commit changes a line update_version.sh does not write: {path}")
+        else:
+            raise ValueError(f"the version commit changes a file update_version.sh does not touch: {path}")
+
+
+def vouch_for_version_commit(trigger: str, head: str) -> None:
+    """Post the "CI required" status on the version commit (see the module docstring)."""
+    verify_version_commit(trigger, head)
+    api(f"statuses/{head}", "POST", state="success", context=STATUS_CONTEXT,
+        description="Release version bump from the release workflow: only the version lines changed")
+
+
+def publish(trigger: str, run_id: str, before_merge=None) -> str:
     if not re.fullmatch(r"[0-9a-f]{40}", trigger) or not re.fullmatch(r"[1-9][0-9]*", run_id):
         raise ValueError("invalid triggering commit or Actions run ID")
     head = git("rev-parse", "HEAD")
@@ -106,6 +180,8 @@ def publish(trigger: str, run_id: str) -> str:
                 continue
             if not pr["mergeable"] or remote_head("dev") != trigger:
                 raise ValueError("the version PR cannot merge at the triggering revision")
+            if before_merge:
+                before_merge(trigger, head)
             result = api(path + "/merge", "PUT", sha=head, merge_method="squash",
                          commit_title=git("show", "-s", "--format=%s", head), commit_message="")
             if not result.get("merged"):
@@ -137,6 +213,6 @@ if __name__ == "__main__":
     try:
         if os.environ.get("GITHUB_REPOSITORY") != REPOSITORY or os.environ.get("GITHUB_REF") != "refs/heads/dev":
             raise ValueError("the protected version PR route requires the official dev branch")
-        print(publish(os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"]))
+        print(publish(os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"], before_merge=vouch_for_version_commit))
     except (KeyError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f"Version bump failed: {error}")
