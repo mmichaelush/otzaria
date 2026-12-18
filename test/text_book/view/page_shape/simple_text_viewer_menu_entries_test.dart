@@ -53,6 +53,8 @@ void main() {
     int? selectLine,
     PluginMenuClickRecorder? recorder,
     void Function(List<AppContextMenuEntry> entries)? onMenu,
+    bool withIcons = false,
+    List<Link> links = const [],
   }) async {
     await tester.binding.setSurfaceSize(const Size(900, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -61,6 +63,7 @@ void main() {
         book: book ?? TextBook(title: 'ספר בדיקה'),
         availableCommentators: availableCommentators,
         commentatorGroups: commentatorGroups,
+        links: links,
       ),
     );
     final settingsBloc = StubSettingsBloc(SettingsState.initial());
@@ -108,9 +111,10 @@ void main() {
           .singleWhere(
             (text) => text.contains(content[selectLine].split(' ').first),
           );
-      expect(renderedText, contains('(ז)'));
+      // הציון בסוגריים, ברווח רגיל משני צדיו (#4394).
+      expect(renderedText, contains('בראשית (ז) ברא'));
       tester
-          .widget<SelectableRegion>(find.byType(SelectableRegion))
+          .widget<SelectableRegion>(find.bySubtype<SelectableRegion>())
           .onSelectionChanged!(SelectedContent(plainText: renderedText));
       await tester.pump();
     }
@@ -121,7 +125,7 @@ void main() {
         tester.getCenter(regionFinder),
       );
       onMenu?.call(entries);
-      return describeContextMenu(entries);
+      return describeContextMenu(entries, withIcons: withIcons);
     }
 
     // The first build starts loading the paragraph's commentators and links.
@@ -155,6 +159,45 @@ void main() {
     ]);
   });
 
+  // Icons (code point and font in angle brackets) and tooltips (in quotes).
+  testWidgets('icons of the main text menu', (tester) async {
+    expect(
+      await menuFor(
+        tester,
+        book: TextBook(title: 'ספר בדיקה', id: 7),
+        availableCommentators: const ['רש"י'],
+        withIcons: true,
+      ),
+      [
+        '[חיפוש "חיפוש בכל הספרים" <f4d3 FluentSystemIcons-Regular fluentui_system_icons> (disabled) | העתקה "null" <f32c FluentSystemIcons-Regular fluentui_system_icons> (disabled) | הערה "null" <f56f FluentSystemIcons-Regular fluentui_system_icons> | קישור "null" <e0b1 OtzariaIcons otzaria_icons> >]',
+        'העתק כ... <e0cb OtzariaIcons otzaria_icons> (disabled)',
+        '  ניקוד (disabled) [x]',
+        '  טעמים (disabled) [x]',
+        '  פיסוק (disabled) [x]',
+        '  שם הוי"ה ככתבו (disabled)',
+        '  ציוני המפרשים (disabled) [x]',
+        '  ---',
+        '  העתק <e0cb OtzariaIcons otzaria_icons> (disabled)',
+        '  כמו בתצוגה <e0ce OtzariaIcons otzaria_icons> (disabled)',
+        '---',
+        'חיפוש <e018 OtzariaIcons otzaria_icons>',
+        'מפרשים על פסקה זו <e001 OtzariaIcons otzaria_icons>',
+        '  בחר מפרשים מרובים <f407 FluentSystemIcons-Regular fluentui_system_icons>',
+        '  ---',
+        '  הצג את כל המפרשים על פסקה זו',
+        '  ---',
+        '  הצג את כל ראשונים',
+        '  רש"י',
+        'קישורים <e027 OtzariaIcons otzaria_icons> (disabled)',
+        '---',
+        'הוסף סימניה לקטע זה <f1e9 FluentSystemIcons-Regular fluentui_system_icons>',
+        'דווח על טעות בספר <f3f2 FluentSystemIcons-Regular fluentui_system_icons>',
+        '---',
+        'העתק את כל הפסקה <f381 FluentSystemIcons-Regular fluentui_system_icons>',
+      ],
+    );
+  });
+
   testWidgets('main text of an official book with commentators', (
     tester,
   ) async {
@@ -181,9 +224,6 @@ void main() {
         '  בחר מפרשים מרובים',
         '  ---',
         '  הצג את כל המפרשים על פסקה זו',
-        '  הצג רק מפרש אחד (נשמר לספר)',
-        '    רש"י',
-        '    רמב"ן',
         '  ---',
         '  הצג את כל ראשונים',
         '  רש"י',
@@ -216,6 +256,51 @@ void main() {
       '---',
       'העתק את כל הפסקה',
     ]);
+  });
+
+  // issue #7384: בתצוגת צורת הדף חסר "דווח על יעד הקישור" בטור המפרש, כמו
+  // במפרשים של התצוגה הרגילה. הקישור הוא זה שמחבר את הספר לשורה שבטור.
+  testWidgets('a commentary column linked from the book offers the link '
+      'target report', (tester) async {
+    final menu = await menuFor(
+      tester,
+      isMainText: false,
+      reportBook: TextBook(title: 'רש"י על ספר בדיקה', id: 9),
+      links: [
+        Link(
+          heRef: 'רש"י על ספר בדיקה, א',
+          index1: 1,
+          path2: 'רש"י על ספר בדיקה',
+          index2: 1,
+          connectionType: 'commentary',
+        ),
+      ],
+    );
+    expect(menu.sublist(menu.indexOf('דווח על טעות בספר')), [
+      'דווח על טעות בספר',
+      'דווח על יעד הקישור',
+      '---',
+      'העתק את כל הפסקה',
+    ]);
+  });
+
+  testWidgets('a commentary line without a link from the book has no link '
+      'target report', (tester) async {
+    final menu = await menuFor(
+      tester,
+      isMainText: false,
+      reportBook: TextBook(title: 'רש"י על ספר בדיקה', id: 9),
+      links: [
+        Link(
+          heRef: 'תוספות, א',
+          index1: 1,
+          path2: 'תוספות',
+          index2: 1,
+          connectionType: 'commentary',
+        ),
+      ],
+    );
+    expect(menu, isNot(contains('דווח על יעד הקישור')));
   });
 
   testWidgets('a commentary column with a book id offers the link icon', (
@@ -393,6 +478,7 @@ TextBookLoaded _loadedState({
   required TextBook book,
   required List<String> availableCommentators,
   List<CommentatorGroup>? commentatorGroups,
+  List<Link> links = const [],
 }) => TextBookLoaded(
   book: book,
   showLeftPane: false,
@@ -411,7 +497,7 @@ TextBookLoaded _loadedState({
           ),
       ],
   availableCommentators: availableCommentators,
-  links: const [],
+  links: links,
   visibleLinks: const [],
   linksByLine: {
     1: [for (final title in availableCommentators) _commentaryLink(title)],

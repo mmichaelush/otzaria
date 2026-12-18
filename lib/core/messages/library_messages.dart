@@ -72,6 +72,10 @@ abstract class LibraryMessages {
         'המחדל בהגדרות הספרייה. אם זה לא עוזר, הפעל מחדש את התוכנה';
   }
 
+  static const String searchIndexResetFailed =
+      'איפוס אינדקס החיפוש נכשל. ודא שתיקיית האינדקס נגישה וניתנת לכתיבה ונסה שוב. '
+      'אם התקלה חוזרת, הפעל מחדש את התוכנה';
+
   /// בנייד אין העברת אינדקס: באנדרואיד הוא תמיד באחסון הפנימי.
   static String indexDiskSpaceLow(int freeBytes, {required bool canMove}) {
     final free = 'נשארו רק ${freeBytes ~/ (1024 * 1024)} MB פנויים';
@@ -216,6 +220,22 @@ abstract class LibraryMessages {
       'הורד את העדכונים לכונן מחדש.';
 
   static const String libraryUpdateDownloading = 'מוריד עדכון ספרייה';
+
+  static const String libraryUpdated = 'הספרייה עודכנה';
+  static const String libraryUpToDate = 'הספרייה מעודכנת';
+
+  /// [message] הוא סיכום העדכון; חלק מהנלווים או מההערות לא נקראו מהכונן.
+  static String mirrorCompanionsUnreadable(String message) =>
+      '$message — הקריאה מהכונן נכשלה, ולכן חלק מהקבצים הנלווים או מפירוט '
+      'השינויים לא נבדקו';
+
+  /// [message] הוא סיכום העדכון; הנלווים לא נבדקו כי עדכון רשת קודם עוד רץ.
+  static String companionsSkippedNetworkBusy(String message) =>
+      '$message — הקבצים הנלווים לא עודכנו כי עדכון קודם מהרשת עוד רץ. '
+      'אפשר לנסות שוב בעוד רגע';
+
+  static const String mirrorReadingChangesNotes =
+      'קורא מהכונן את פירוט השינויים';
 
   static const String updateDownloadError = 'שגיאה בהורדת העדכון';
 

@@ -303,7 +303,11 @@ void main() {
       );
     });
     await tester.pumpAndSettle();
-    expect(picker.name, 'תוצאות חיפוש.txt');
+    // #7667: אותו תאריך עברי כמו בשאר הייצואים (#7253).
+    expect(
+      picker.name,
+      matches(RegExp(r'^תוצאות חיפוש [\u05D0-\u05EA\u05F3\u05F4 ]+\.txt$')),
+    );
     final document = utf8.decode(picker.bytes!);
     expect(
       document,
@@ -397,7 +401,9 @@ class _Picker extends FilePickerPlatform {
     required String mimeType,
     String? dialogTitle,
     String? initialDirectory,
+    List<String>? allowedExtensions,
     Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),

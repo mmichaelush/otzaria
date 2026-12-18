@@ -157,11 +157,19 @@ void main() {
         await tester.tap(find.text('אישור'));
         await tester.pumpAndSettle();
         expect(find.byType(SaferModePasswordDialog), findsNothing);
-        expect(names, [
-          includeText
-              ? 'otzaria-sent-reports-full.json'
-              : 'otzaria-sent-reports.json',
-        ]);
+        // #7667: שם עברי עם התאריך העברי, כמו גיבוי ההערות (#7253).
+        expect(names, hasLength(1));
+        expect(
+          names.single,
+          matches(
+            RegExp(
+              includeText
+                  ? r'^דיווחים שנשלחו כולל תוכן [\u05D0-\u05EA\u05F3\u05F4 ]+\.json$'
+                  : r'^דיווחים שנשלחו [\u05D0-\u05EA\u05F3\u05F4 ]+\.json$',
+            ),
+          ),
+        );
+        if (!includeText) expect(names.single, isNot(contains('כולל תוכן')));
       },
     );
   }
@@ -216,7 +224,9 @@ class _RecordingPicker extends FilePickerPlatform {
     required String mimeType,
     String? dialogTitle,
     String? initialDirectory,
+    List<String>? allowedExtensions,
     Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),

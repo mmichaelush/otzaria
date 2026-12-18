@@ -28,11 +28,18 @@ class AcronymCatalogEntry {
     required this.displayAcronym,
     required this.normalizedKey,
     required this.meanings,
+    this._numberVariants = const [],
   });
 
   final String displayAcronym;
   final String normalizedKey;
   final List<String> meanings;
+  final List<String> _numberVariants;
+
+  /// בודק אם השאילתה מופיעה בפירוש או בכתיב חלופי של מספר.
+  bool matchesMeaning(String query) =>
+      meanings.any((meaning) => meaning.contains(query)) ||
+      _numberVariants.any((variant) => variant.contains(query));
 }
 
 /// מייצג רשומה במילון ארמי-עברי.
@@ -416,6 +423,7 @@ typedef AramaicMatchGroups = ({
 typedef AcronymIndex = ({
   Map<String, List<String>> byKey,
   Map<String, String> originalByKey,
+  Map<String, List<String>> numberVariantsByKey,
   List<String> sortedKeys,
 });
 
@@ -468,6 +476,7 @@ class DictionaryLookupRepository {
   List<String> _sortedAcronymKeys = const [];
   Map<String, List<String>> _acronymsByKey = <String, List<String>>{};
   Map<String, String> _originalAcronymByKey = <String, String>{};
+  Map<String, List<String>> _acronymNumberVariantsByKey = const {};
   List<AramaicDictionaryEntry> _aramaicEntries = <AramaicDictionaryEntry>[];
   Map<String, List<int>> _aramaicPositionsByTerm = const {};
   List<String> _aramaicDictionaryNames = const <String>[];
@@ -538,6 +547,7 @@ class DictionaryLookupRepository {
           displayAcronym: _originalAcronymByKey[entry.key] ?? entry.key,
           normalizedKey: entry.key,
           meanings: entry.value,
+          numberVariants: _acronymNumberVariantsByKey[entry.key] ?? const [],
         ),
     ];
     catalog.sort((a, b) {
@@ -592,7 +602,8 @@ class DictionaryLookupRepository {
     return _buildAcronymEntry(normalized);
   }
 
-  /// מחזיר התאמות לראשי תיבות, כולל הרחבה לקיצורים שנכתבו בגרש בודד.
+  /// מחזיר התאמות לראשי תיבות, כולל הרחבה לקיצורים שנכתבו בגרש בודד. כשאין
+  /// אף התאמה, מנסה התאמה מדויקת בלי אות שימוש בתחילת המילה (הבל"ז ← בל"ז).
   List<AcronymDictionaryEntry> findAcronymMatches(String raw) {
     final normalized = _normalizeAcronym(raw);
     if (normalized.isEmpty) {
@@ -617,6 +628,14 @@ class DictionaryLookupRepository {
     ) {
       final entry = _buildAcronymEntry(keys[i]);
       if (entry != null) matches.add(entry);
+    }
+
+    // אין התאמה לצורה שסומנה: ראשי תיבות עם אות שימוש בתחילתם (הבל"ז ← בל"ז).
+    if (matches.isEmpty) {
+      for (final split in _commonPrefixSplits(normalized, 2)) {
+        final entry = _buildAcronymEntry(split.word);
+        if (entry != null) return <AcronymDictionaryEntry>[entry];
+      }
     }
 
     return matches..sort((a, b) {
@@ -833,15 +852,25 @@ class DictionaryLookupRepository {
     }
 
     final positions = _positionsByKey;
+    return _commonPrefixSplits(
+      word,
+      minWordLength,
+    ).firstWhereOrNull((split) => positions.containsKey(split.word));
+  }
+
+  /// הפיצולים האפשריים של [word] לקידומת נפוצה ולמילה שאחריה, מהקצרה לארוכה:
+  /// אות אחת מ"ודהבלמכש", או שתיים שהראשונה בהן ו/ד/ש.
+  static Iterable<({String prefix, String word})> _commonPrefixSplits(
+    String word,
+    int minWordLength,
+  ) sync* {
     for (var cut = 1; cut <= 2; cut++) {
-      if (word.length - cut < minWordLength) break;
+      if (word.length - cut < minWordLength) return;
       final prefix = word.substring(0, cut);
-      if (!prefix.split('').every(_commonPrefixLetters.contains)) break;
-      if (cut == 2 && !_stackedPrefixStarts.contains(prefix[0])) break;
-      final base = word.substring(cut);
-      if (positions.containsKey(base)) return (prefix: prefix, word: base);
+      if (!prefix.split('').every(_commonPrefixLetters.contains)) return;
+      if (cut == 2 && !_stackedPrefixStarts.contains(prefix[0])) return;
+      yield (prefix: prefix, word: word.substring(cut));
     }
-    return null;
   }
 
   Future<void> _loadAcronymsInternal() async {
@@ -851,13 +880,18 @@ class DictionaryLookupRepository {
         : _buildAcronymIndex(await loadAcronyms());
     _acronymsByKey = index.byKey;
     _originalAcronymByKey = index.originalByKey;
+    _acronymNumberVariantsByKey = index.numberVariantsByKey;
     _acronymCatalog = null;
     _sortedAcronymKeys = index.sortedKeys;
   }
 
-  static AcronymIndex _buildAcronymIndex(Map<String, List<String>> acronyms) {
+  static AcronymIndex _buildAcronymIndex(
+    Map<String, List<String>> acronyms, {
+    Map<String, List<String>> numberVariants = const {},
+  }) {
     final normalizedAcronyms = <String, List<String>>{};
     final originalAcronyms = <String, String>{};
+    final variantsByKey = <String, List<String>>{};
 
     acronyms.forEach((acronym, meanings) {
       final normalized = _normalizeAcronym(acronym);
@@ -872,6 +906,10 @@ class DictionaryLookupRepository {
         ifAbsent: () => List<String>.from(meanings),
       );
       originalAcronyms.putIfAbsent(normalized, () => acronym);
+      final variants = numberVariants[acronym];
+      if (variants != null) {
+        (variantsByKey[normalized] ??= []).addAll(variants);
+      }
     });
 
     return (
@@ -882,6 +920,9 @@ class DictionaryLookupRepository {
         ),
       ),
       originalByKey: originalAcronyms,
+      numberVariantsByKey: variantsByKey.map(
+        (key, variants) => MapEntry(key, List<String>.unmodifiable(variants)),
+      ),
       sortedKeys: normalizedAcronyms.keys.toList()..sort(),
     );
   }
@@ -968,15 +1009,23 @@ class DictionaryLookupRepository {
   }
 
   static Future<AcronymIndex> _defaultLoadAcronymIndex() async {
-    final String jsonString = await rootBundle.loadString(
-      'assets/Acronyms.json',
-    );
+    final [dictionaryJson, variantsJson] = await Future.wait([
+      rootBundle.loadString('assets/Acronyms.json'),
+      rootBundle.loadString('assets/acronym_number_variants.json'),
+    ]);
     // נרמול ומיון המפתחות רצים עם הפענוח כדי למנוע חסימה של הממשק.
-    return compute(decodeAcronymIndex, jsonString);
+    return compute(
+      (sources) =>
+          decodeAcronymIndex(sources.$1, numberVariantsJson: sources.$2),
+      (dictionaryJson, variantsJson),
+    );
   }
 
   @visibleForTesting
-  static AcronymIndex decodeAcronymIndex(String jsonString) {
+  static AcronymIndex decodeAcronymIndex(
+    String jsonString, {
+    String numberVariantsJson = '{}',
+  }) {
     final jsonData = _decodeJsonObject(jsonString);
 
     return _buildAcronymIndex(
@@ -987,6 +1036,9 @@ class DictionaryLookupRepository {
 
         return MapEntry(key, <String>[]);
       }),
+      numberVariants: _decodeJsonObject(numberVariantsJson).map(
+        (key, value) => MapEntry(key, (value as List).cast<String>()),
+      ),
     );
   }
 
@@ -1136,6 +1188,7 @@ class DictionaryLookupRepository {
     _sortedAcronymKeys = const [];
     _acronymsByKey = <String, List<String>>{};
     _originalAcronymByKey = <String, String>{};
+    _acronymNumberVariantsByKey = const {};
   }
 
   void _resetAramaicCache() {

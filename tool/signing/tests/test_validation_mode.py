@@ -13,6 +13,7 @@ import itertools
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,7 +36,7 @@ OFFICIAL = "Otzaria/otzaria"
 def context(*, validation=False, create_release=True, announce=True, builds=True, new_version="", hotfix="0",
             event="workflow_dispatch", ref="refs/heads/dev", target="rpm", repository=OFFICIAL, use_environment="true", actor_id="216508796"):
     inputs = {
-        "build_windows": builds, "build_windows_arm64": builds, "build_linux": builds, "build_android": builds,
+        "build_windows": builds, "build_windows_full": builds, "build_windows_arm64": builds, "build_linux": builds, "build_android": builds,
         "build_macos": builds, "create_release": create_release, "announce_release": announce,
         "new_version": new_version, "hotfix": hotfix, "signing_validation": validation,
         "validation_full_distribution": False,
@@ -185,8 +186,13 @@ class ValidationModeCannotPublishTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r"git push", text)), 1)
 
     def test_the_external_library_dispatch_is_skipped_in_validation(self):
-        text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn('if [ "$SIGNING_VALIDATION" = true ]; then\n              echo "::warning::signing validation: not dispatching', text)
+        for validation in (True, False):
+            ctx = needs_all_success(context(validation=validation))
+            self.assertEqual(X.condition(JOBS["dispatch_library_index"]["if"], ctx), not validation)
+        packaging = next(s for s in JOBS["build_library_assets"]["steps"]
+                         if s.get("name") == "Pack library and search index assets")
+        self.assertNotIn("SEFORIM_LIBRARY_DISPATCH_TOKEN", packaging.get("env", {}))
+        self.assertNotIn("/dispatches", packaging["run"])
 
     def test_the_draft_of_a_validation_run_has_a_tag_that_cannot_be_a_real_version(self):
         step = next(s for s in JOBS["prepare_release"]["steps"] if s.get("id") == "version")
@@ -199,6 +205,19 @@ class ValidationModeCannotPublishTest(unittest.TestCase):
         value = X.render(JOBS["prepare_release"]["env"]["CREATE_RELEASE"], ctx)
         self.assertIs(X.truthy(value), True)
         self.assertFalse(X.truthy(X.render(JOBS["prepare_release"]["env"]["CREATE_RELEASE"], context(validation=False, create_release=False))))
+
+    def test_a_run_without_the_windows_full_installer_is_partial(self):
+        # A release must carry the FULL installer, so turning it off creates no draft and no production run.
+        for validation in (False, True):
+            ctx = context(validation=validation)
+            self.assertTrue(X.truthy(X.render(JOBS["prepare_release"]["env"]["CREATE_RELEASE"], ctx)))
+            self.assertTrue(X.truthy(X.render(JOBS["build_windows"]["env"]["BUILD_WINDOWS_FULL"], ctx)))
+            ctx["inputs"]["build_windows_full"] = False
+            ctx["env"] = {k: X.render(v, ctx) for k, v in DOC["env"].items()}
+            self.assertFalse(X.truthy(X.render(JOBS["prepare_release"]["env"]["CREATE_RELEASE"], ctx)))
+            self.assertFalse(X.truthy(X.render(JOBS["build_windows"]["env"]["BUILD_WINDOWS_FULL"], ctx)))
+            self.assertEqual(ctx["env"]["OFFICIAL_PRODUCTION"], "false")
+        self.assertTrue(X.truthy(X.render(JOBS["build_windows"]["env"]["BUILD_WINDOWS_FULL"], context(event="push"))))
 
 
     def test_the_draft_is_deleted_even_when_create_release_does_not_run(self):
@@ -309,6 +328,33 @@ class PolicyCheckRunsWhereItMustTest(unittest.TestCase):
             ctx = context(validation=False, create_release=False)
             ctx["env"]["OFFICIAL_RELEASE"] = self.as_env(X.render(JOBS["signing_preflight"]["env"]["OFFICIAL_RELEASE"], ctx))
             self.assertFalse(X.condition(condition, ctx), f"{name}: an ordinary build checks nothing")
+
+    def test_full_distribution_validation_cannot_skip_the_x64_full_installer(self):
+        bash = usable_bash()
+        if not bash:
+            self.skipTest("bash is not available")
+        job = JOBS["signing_preflight"]
+        step = next(s for s in job["steps"] if s.get("name") == "Check the signing policy for this run")
+        script = 'python3() { "$OTZARIA_TEST_PYTHON" "$@"; }\n' + step["run"]
+        for full_distribution, build_windows_full in ((True, False), (True, True), (False, False)):
+            with self.subTest(full_distribution=full_distribution, build_windows_full=build_windows_full):
+                ctx = context(validation=True, create_release=False, announce=False)
+                ctx["inputs"].update(validation_full_distribution=full_distribution, build_windows_full=build_windows_full)
+                ctx["env"] = {k: self.as_env(X.render(v, ctx)) for k, v in DOC["env"].items()}
+                ctx["env"].update({k: self.as_env(X.render(v, ctx)) for k, v in job["env"].items()})
+                self.assertTrue(X.condition(step["if"], ctx))
+                step_env = {k: self.as_env(X.render(v, ctx)) for k, v in step["env"].items()}
+                result = subprocess.run(
+                    [bash, "-ec", script], cwd=ROOT,
+                    env={**os.environ, **ctx["env"], **step_env, "GITHUB_REPOSITORY": OFFICIAL,
+                         "OTZARIA_TEST_PYTHON": Path(sys.executable).as_posix()},
+                    capture_output=True, text=True,
+                )
+                if full_distribution and not build_windows_full:
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("enable build_windows_full", result.stdout)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_the_signing_decision_is_published_as_a_job_output_for_the_jobs_without_secrets(self):
         self.assertEqual(JOBS["signing_preflight"]["outputs"], {"sign_release": "${{ steps.route.outputs.sign_release }}"})
@@ -529,12 +575,9 @@ class SigningModeTest(unittest.TestCase):
             self.assertEqual(len(index), 1, (job, kind))
             self.assertIn("SIGNING_VALIDATION", steps[index[0]]["if"])
 
-    def test_the_manifest_is_mandatory_in_a_signed_release(self):
+    def test_the_canonical_manifest_is_mandatory_for_every_published_binary(self):
         step = next(s for s in JOBS["create_release"]["steps"] if s.get("id") == "release_manifest")
-        for sign in ("true", "false"):
-            ctx = context()
-            ctx["env"]["SIGN_RELEASE"] = sign
-            self.assertEqual(X.render(step["continue-on-error"], ctx), sign != "true")
+        self.assertFalse(step.get("continue-on-error", False))
 
 
 class LibraryTagOverrideTest(unittest.TestCase):
@@ -600,14 +643,14 @@ class LibraryTagOverrideTest(unittest.TestCase):
             self.assertEqual(output, "", bad)
 
 
-class PlaceholderLibraryIndexTest(unittest.TestCase):
-    """Only a validation run may continue without the library index of its revision, with a placeholder."""
+class OptionalLibraryIndexTest(unittest.TestCase):
+    """A missing optional index permits publication; corrupt supplied bytes remain fatal."""
 
     @classmethod
     def setUpClass(cls):
         step = next(s for s in JOBS["build_library_assets"]["steps"] if s.get("name") == "Pack library and search index assets")
         text = step["run"]
-        begin, end = "# validation-placeholder-begin", "# validation-placeholder-end"
+        begin, end = "# optional-prebuilt-index-begin", "# optional-prebuilt-index-end"
         cls.snippet = text[text.index(begin):text.index(end) + len(end)]
 
     def run_snippet(self, *, status, validation):
@@ -621,31 +664,34 @@ class PlaceholderLibraryIndexTest(unittest.TestCase):
             self.skipTest("bash is not available")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            env = dict(os.environ, fetch_status=str(status), SIGNING_VALIDATION="true" if validation else "false",
+            helper = root / "tool/release/fetch_prebuilt_library_index.sh"
+            helper.parent.mkdir(parents=True)
+            helper.write_text('if [ "$TEST_STATUS" = 0 ]; then mkdir -p "$1"; fi\nexit "$TEST_STATUS"\n')
+            env = dict(os.environ, TEST_STATUS=str(status), SIGNING_VALIDATION="true" if validation else "false",
                        LIBRARY_ROOT=root.as_posix())
             result = subprocess.run([bash, "-c", "set -euo pipefail" + chr(10) + self.snippet + chr(10) + "echo reached"],
-                                    env=env, capture_output=True, text=True, encoding="utf-8")
+                                    cwd=root, env=env, capture_output=True, text=True, encoding="utf-8")
+            marker = root / "index" / ".otzaria_prebuilt_index"
             placeholder = root / "index" / "PLACEHOLDER-NOT-A-SEARCH-INDEX.txt"
-            return result.returncode, "reached" in result.stdout, placeholder.exists(), result.stdout + result.stderr
+            self.assertFalse(placeholder.exists())
+            return result.returncode, "reached" in result.stdout, marker.exists(), result.stdout + result.stderr
 
-    def test_a_validation_run_continues_with_a_placeholder_when_the_index_is_missing(self):
-        code, reached, placeholder, log = self.run_snippet(status=3, validation=True)
-        self.assertEqual((code, reached, placeholder), (0, True, True), log)
-        self.assertIn("PLACEHOLDER", log)
-
-    def test_a_real_release_stops_when_the_index_is_missing(self):
-        code, reached, placeholder, log = self.run_snippet(status=3, validation=False)
-        self.assertEqual((code, reached, placeholder), (3, False, False), log)
-
-    def test_any_other_failure_stops_even_a_validation_run(self):
-        for status in (1, 2, 4):
-            code, reached, placeholder, log = self.run_snippet(status=status, validation=True)
-            self.assertEqual((code, reached, placeholder), (status, False, False), log)
-
-    def test_a_present_index_is_left_alone(self):
+    def test_missing_index_allows_real_and_validation_publication_without_a_placeholder(self):
         for validation in (False, True):
-            code, reached, placeholder, log = self.run_snippet(status=0, validation=validation)
-            self.assertEqual((code, reached, placeholder), (0, True, False), log)
+            code, reached, marker, log = self.run_snippet(status=3, validation=validation)
+            self.assertEqual((code, reached, marker), (0, True, False), log)
+            self.assertIn("without an optional prebuilt index", log)
+
+    def test_any_other_failure_stops_both_modes(self):
+        for status in (1, 2, 4):
+            for validation in (False, True):
+                code, reached, marker, log = self.run_snippet(status=status, validation=validation)
+                self.assertEqual((code, reached, marker), (status, False, False), log)
+
+    def test_present_verified_index_is_marked_for_installers(self):
+        for validation in (False, True):
+            code, reached, marker, log = self.run_snippet(status=0, validation=validation)
+            self.assertEqual((code, reached, marker), (0, True, True), log)
 
 
 class AndroidVerificationKnowsTheValidationKeyTest(unittest.TestCase):

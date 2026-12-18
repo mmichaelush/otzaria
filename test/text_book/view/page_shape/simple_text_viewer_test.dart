@@ -139,6 +139,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('חצי ימין/שמאל בצורת הדף מפעילים ניווט קטע כמו בתצוגה המשולבת '
+      '(issue #7184)', (tester) async {
+    final tab = TextBookTab(book: TextBook(title: 'ספר בדיקה'), index: 0);
+    addTearDown(tab.dispose);
+    await _pumpMarkedViewer(
+      tester,
+      lines: [for (var i = 0; i < 40; i++) 'שורה $i'],
+      lineScroll: tab.lines,
+      tab: tab,
+    );
+    final focus = tester
+        .widget<Focus>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Focus &&
+                widget.focusNode?.debugLabel == 'PageShapeContentFocus',
+          ),
+        )
+        .focusNode!;
+    focus.requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    expect(tab.navNextSegmentNotifier.value, 1);
+    expect(tab.navPreviousSegmentNotifier.value, 0);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(tab.navPreviousSegmentNotifier.value, 1);
+    expect(tab.navNextSegmentNotifier.value, 1);
+
+    // Shift+חץ נשאר להרחבת הבחירה.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(tab.navNextSegmentNotifier.value, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('רווח אחרי החזקת חץ ממשיך מהמיקום הנראה ושומר חזרה אחת', (
     tester,
   ) async {
@@ -3332,6 +3370,113 @@ void main() {
     );
   });
 
+  // #7666: בחלונית צרה, גרירה שיוצאת מעט שמאלה מהטקסט קפצה לתחילת הפסקה.
+  for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.stylus]) {
+    testWidgets('גרירת בחירה שיוצאת שמאלה מחלונית צרה נשארת בשורה '
+        '(issue #7666, ${kind.name})', (tester) async {
+      const lines = [
+        'ראש השנה הוא יום הדין לכל באי עולם ובו נחתמים הדברים',
+        'ובמוצאי היום הזה מתחילים ימי התשובה עד יום הכיפורים',
+      ];
+      final textBookBloc = _TestTextBookBloc(
+        _loadedState().copyWith(content: lines, visibleIndices: const [0, 1]),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<TextBookBloc>.value(value: textBookBloc),
+              BlocProvider<PersonalNotesBloc>.value(
+                value: _TestPersonalNotesBloc(
+                  PersonalNotesState(
+                    isLoading: false,
+                    bookId: 'ספר בדיקה',
+                    locatedNotes: const [],
+                    missingNotes: const [],
+                    errorMessage: null,
+                    filteredLocatedNotes: const [],
+                    filteredMissingNotes: const [],
+                  ),
+                ),
+              ),
+              BlocProvider<SettingsBloc>.value(
+                value: StubSettingsBloc(SettingsState.initial()),
+              ),
+            ],
+            child: Scaffold(
+              // חלונית צדדית צרה בקצה הימני, ומשמאלה שאר הדף.
+              body: Row(
+                children: [
+                  const Expanded(child: SizedBox.expand()),
+                  SizedBox(
+                    width: 220,
+                    child: SimpleTextViewer(
+                      content: lines,
+                      fontSize: 18,
+                      openBookCallback: (_) {},
+                      isMainText: false,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final paragraph = tester.getRect(
+        find.textContaining('ראש השנה', findRichText: true).first,
+      );
+      final panel = tester.getRect(find.byType(SimpleTextViewer));
+      final start = Offset(paragraph.center.dx, paragraph.top + 10);
+      // השורה השנייה של הפסקה (שורות של כ-27 פיקסלים).
+      final rowY = start.dy + 40;
+
+      // מסמן מאמצע השורה הראשונה לאורך [path], ומשחרר בנקודה האחרונה.
+      Future<String?> dragTo(List<Offset> path) async {
+        final gesture = await tester.startGesture(start, kind: kind);
+        await tester.pump(const Duration(milliseconds: 50));
+        for (final point in path) {
+          await gesture.moveTo(point);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        final registrar =
+            SelectionContainer.maybeOf(
+                  tester.element(find.byType(SuperSliverList).first),
+                )!
+                as SelectionHandler;
+        return registrar.getSelectedContent()?.plainText;
+      }
+
+      final inside = <Offset>[
+        Offset(start.dx - 20, start.dy + 20),
+        Offset(start.dx - 20, rowY),
+        Offset(paragraph.left + 2, rowY),
+      ];
+      final expected = await dragTo(inside);
+      expect(
+        expected?.trim(),
+        contains('השנה הוא יום'),
+        reason: 'הגרירה בתוך הטקסט לא הגיעה לסוף השורה השנייה',
+      );
+
+      // אותה גרירה, אבל ממשיכה מעט מעבר לקצה השמאלי של החלונית.
+      final selected = await dragTo([
+        ...inside,
+        Offset(paragraph.left - 6, rowY),
+        Offset(panel.left - 6, rowY),
+      ]);
+      expect(
+        selected,
+        expected,
+        reason: 'יציאה שמאלה מהחלונית כיווצה את הבחירה',
+      );
+    });
+  }
+
   // #1859: ציון המפרש מוזרק לתצוגה ולכן נבחר עם הטקסט, אך אינו בשורת המקור.
   testWidgets('בחירה שחוצה ציון מפרש מאותרת בשורת המקור', (tester) async {
     final bloc = await _pumpMarkedViewer(tester);
@@ -3538,6 +3683,146 @@ void main() {
 
     expect(selectedText(), selected);
   });
+
+  testWidgets('מפרש בטאב רקע אינו חוטף את קיצורי הטאב הפעיל (issue #7051)', (
+    tester,
+  ) async {
+    ShortcutHelper.isMacForTesting = false;
+    addTearDown(() => ShortcutHelper.isMacForTesting = null);
+    final textBookBloc = _TestTextBookBloc(_loadedState());
+    final personalNotesBloc = _TestPersonalNotesBloc(
+      PersonalNotesState(
+        isLoading: false,
+        bookId: 'ספר בדיקה',
+        locatedNotes: const [],
+        missingNotes: const [],
+        errorMessage: null,
+        filteredLocatedNotes: const [],
+        filteredMissingNotes: const [],
+      ),
+    );
+    final settingsBloc = StubSettingsBloc(SettingsState.initial());
+    final commentaryKey = GlobalKey();
+    final otherTabFocus = FocusNode(debugLabel: 'other-tab');
+    addTearDown(otherTabFocus.dispose);
+    var firstTabActive = true;
+    late StateSetter switchTab;
+
+    // כמו reading_screen: טאב רקע עטוף ב-ExcludeFocus וב-TickerMode כבוי.
+    Widget tabSlot({required bool active, required Widget child}) =>
+        ExcludeFocus(
+          excluding: !active,
+          child: TickerMode(enabled: active, child: child),
+        );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider<TextBookBloc>.value(value: textBookBloc),
+            BlocProvider<PersonalNotesBloc>.value(value: personalNotesBloc),
+            BlocProvider<SettingsBloc>.value(value: settingsBloc),
+          ],
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  switchTab = setState;
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: tabSlot(
+                          active: firstTabActive,
+                          child: KeyedSubtree(
+                            key: commentaryKey,
+                            child: SimpleTextViewer(
+                              content: const ['פירוש על הפסוק בבראשית'],
+                              fontSize: 18,
+                              openBookCallback: (_) {},
+                              isMainText: false,
+                              bookTitle: 'רש"י על בראשית',
+                              scrollOffsetController: ScrollOffsetController(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: tabSlot(
+                          active: !firstTabActive,
+                          child: Focus(
+                            focusNode: otherTabFocus,
+                            onKeyEvent: (node, event) => KeyEventResult.handled,
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // טאב 1: בחירת טקסט במפרש.
+    final line = find.descendant(
+      of: find.byKey(commentaryKey),
+      matching: find.textContaining('בבראשית', findRichText: true),
+    );
+    final rect = tester.getRect(line.first);
+    final drag = await tester.startGesture(
+      rect.centerRight - const Offset(2, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await drag.moveTo(rect.centerLeft + const Offset(2, 0));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    final region = tester.state<SelectableRegionState>(
+      find.descendant(
+        of: find.byKey(commentaryKey),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is SelectableRegion &&
+              w.key is GlobalKey<SelectableRegionState>,
+        ),
+      ),
+    );
+    expect(region.selectionEndpoints, isNotEmpty);
+
+    // מעבר לטאב 2; הבחירה של טאב 1 נשמרת בו (KeepAlive).
+    switchTab(() => firstTabActive = false);
+    await tester.pump();
+    otherTabFocus.requestFocus();
+    await tester.pumpAndSettle();
+
+    Future<void> pressWithModifiers(
+      List<LogicalKeyboardKey> modifiers,
+      LogicalKeyboardKey key,
+    ) async {
+      for (final m in modifiers) {
+        await tester.sendKeyDownEvent(m);
+      }
+      await tester.sendKeyEvent(key);
+      for (final m in modifiers.reversed) {
+        await tester.sendKeyUpEvent(m);
+      }
+      await tester.pump();
+    }
+
+    // דיווח טעות (Ctrl+Shift+R) שייך לטאב הפעיל.
+    await pressWithModifiers([
+      LogicalKeyboardKey.controlLeft,
+      LogicalKeyboardKey.shiftLeft,
+    ], LogicalKeyboardKey.keyR);
+    expect(SimpleTextViewer.commentaryReportHandledRecently, isFalse);
+    await tester.pump(const Duration(milliseconds: 500));
+  });
 }
 
 class _NotesPanelOwner extends StatefulWidget {
@@ -3721,7 +4006,9 @@ class _SelectionEmittingTextBookBloc extends Bloc<TextBookEvent, TextBookState>
 /// SimpleTextViewer משתמש ב-`GlobalKey<SelectableRegionState>` — מה שמאפשר
 /// לזהות אותו בין שאר ה-SelectableRegion שעשויים להימצא בעץ.
 Element? _findSelectableRegionElement(WidgetTester tester) {
-  for (final element in tester.elementList(find.byType(SelectableRegion))) {
+  for (final element in tester.elementList(
+    find.bySubtype<SelectableRegion>(),
+  )) {
     if ((element.widget as SelectableRegion).key
         is GlobalKey<SelectableRegionState>) {
       return element;

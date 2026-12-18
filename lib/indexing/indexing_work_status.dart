@@ -7,8 +7,19 @@ import 'package:otzaria/work_status/work_status_item.dart';
 /// מזהה פריט חיווי העבודה של האינדוקס.
 const kIndexingWorkStatusId = 'indexing';
 
-bool shouldShowIndexingWorkStatus(IndexingInProgress state) =>
-    state.isCreatingIndex || state.isScanning || state.pdfTotalPages != null;
+const _closeTooltip = 'סגור את החלונית: האינדקס ימשיך לפעול';
+
+/// פריט שכבר מוצג נשאר עד סוף הריצה: בסוף חילוץ כל PDF מתאפס חיווי העמודים,
+/// ו-PDF סרוק נכתב בלי ActualIndexingStarted, כך שבלי זה הפריט הוסר ונוסף
+/// מחדש בכל קובץ — והחלונית שהמשתמש סגר קפצה שוב (issue #7661).
+bool shouldShowIndexingWorkStatus(
+  IndexingInProgress state, {
+  required bool isShown,
+}) =>
+    isShown ||
+    state.isCreatingIndex ||
+    state.isScanning ||
+    state.pdfTotalPages != null;
 
 /// פריט חיווי העבודה לאינדוקס, כולל לחצני השהיה/המשך ומצב חסכוני
 /// (issue #834).
@@ -29,6 +40,7 @@ WorkStatusItem indexingWorkStatusItem(
       message: 'מסיים ומאחד את קבצי האינדקס',
       detail: 'כל הספרים אונדקסו; הפעולה עשויה להימשך מספר דקות',
       onTap: onTap,
+      closeTooltip: _closeTooltip,
     );
   }
   final String message;
@@ -52,6 +64,7 @@ WorkStatusItem indexingWorkStatusItem(
         : 'התקדמות: $processed/$total',
     progress: total > 0 ? (processed / total).clamp(0.0, 1.0) : null,
     onTap: onTap,
+    closeTooltip: _closeTooltip,
     actions: [
       WorkStatusAction(
         label: state.isPaused ? 'המשך' : 'השהה',

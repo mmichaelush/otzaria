@@ -328,8 +328,7 @@ class WorkflowWiringTest(unittest.TestCase):
         self.assertNotIn("allow_transition_publish", self.text)
         self.assertNotIn("SIGNING_ALLOW_TRANSITION_PUBLISH", self.text)
         root = WORKFLOW.parents[2]
-        for relative in ("tool/release/latest_release_policy.py", "docs/security/OWNER-ACTIONS.md", "docs/security/code-signing.md",
-                         "docs/security/release-verification.md"):
+        for relative in ("tool/release/latest_release_policy.py", "tool/signing/release/cli.py", "tool/signing/release/gate.py"):
             body = (root / relative).read_text(encoding="utf-8")
             self.assertNotIn("allow_transition_publish", body, relative)
             self.assertNotIn("ALLOW_TRANSITION", body.upper(), relative)
@@ -337,7 +336,10 @@ class WorkflowWiringTest(unittest.TestCase):
     def test_publishing_is_one_step_that_neither_a_draft_only_nor_a_validation_run_reaches(self):
         publishers = [n for n, body in steps(self.jobs["create_release"]) if "latest_release_policy.py --publish" in body]
         self.assertEqual(publishers, ["Publish the release"])
-        self.assertNotIn("--publish", "".join(body for name, job in self.jobs.items() if name != "create_release" for _, body in steps(job)))
+        for job_name, job in self.jobs.items():
+            if job_name != "create_release":
+                for name, body in steps(job):
+                    self.assertNotRegex(body, r"(?<![\w-])--publish(?![\w-])", f"{job_name}: {name}")
         publish = dict(steps(self.jobs["create_release"]))["Publish the release"]
         self.assertIn("!inputs.draft_only", publish.split("run:", 1)[0])
         self.assertIn("env.SIGNING_VALIDATION != 'true'", publish.split("run:", 1)[0])
@@ -401,6 +403,29 @@ class WorkflowWiringTest(unittest.TestCase):
         keyring = json.loads((WORKFLOW.parents[2] / "tool" / "signing" / "keys" / "keyring.json").read_text(encoding="utf-8"))
         self.assertEqual({k["environment"] for k in keyring["keys"]}, {"production"})
         self.assertEqual(self.text.count("SIGNING_TEST_FINGERPRINTS_MACOS"), 1, "only the gate step takes the macOS test signer from outside the job")
+
+    def test_a_run_without_a_release_tag_builds_the_regular_installer_without_library_support(self):
+        # otzaria.iss stops on library manifests with an empty ReleaseTag; a partial run creates no release.
+        body = dict(steps(self.jobs["build_windows_installer"]))["Prepare regular installer inputs"]
+        self.assertIn("RELEASE_TAG: ${{ needs.prepare_release.outputs.tag }}", body.split("run:", 1)[0])
+        script = body.split("run:", 1)[1]
+        self.assertLess(script.index("-not $env:RELEASE_TAG"), script.index("Copy-Item $library[0].FullName installer\\library.manifest.json"))
+
+    def test_the_windows_full_installer_can_be_skipped_but_the_installer_tools_cannot(self):
+        declared = self.text.split("      build_windows_full:", 1)[1].split("\n      build_windows_arm64:", 1)[0]
+        self.assertIn("type: boolean", declared)
+        self.assertIn("default: true", declared)
+        x64 = dict(steps(self.jobs["build_windows"]))
+        for name in ("Download library assets for full installer", "Download dependencies for full installer",
+                     "Build Inno Setup installer", "Upload Windows installer (full)"):
+            self.assertIn("if: env.BUILD_WINDOWS_FULL == 'true'", x64[name].split("run:", 1)[0], name)
+        self.assertIn("env.BUILD_WINDOWS_FULL == 'true'", x64["Verify the signed FULL installer (x64)"].split("run:", 1)[0])
+        # build_windows_installer downloads zstd/7za from this artifact in every run
+        stage = x64["Stage installer tools without the FULL installer"]
+        self.assertIn("if: env.BUILD_WINDOWS_FULL != 'true'", stage)
+        self.assertIn("stage_third_party.ps1 -Destination installer-tools -Tool zstd.exe, 7za.exe", stage)
+        self.assertNotIn("if:", x64["Upload Windows installer tools"].split("with:", 1)[0])
+        self.assertNotIn("inputs.build_windows_full", self.jobs["build_windows_arm64"].split("    steps:", 1)[1])
 
     ENVIRONMENT_JOBS = ("signing_preflight", "build_windows", "build_windows_arm64", "build_windows_installer",
                         "build_macos", "build_linux", "create_release")
