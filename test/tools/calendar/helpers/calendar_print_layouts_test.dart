@@ -11,6 +11,8 @@ import 'package:otzaria/tools/calendar/bloc/calendar_cubit.dart';
 import 'package:otzaria/tools/calendar/helpers/calendar_print_helpers.dart';
 import 'package:otzaria/tools/calendar/helpers/calendar_print_marks.dart';
 import 'package:otzaria/tools/calendar/helpers/calendar_print_options.dart';
+import 'package:otzaria/tools/calendar/helpers/zmanim_helpers.dart';
+import 'package:otzaria/utils/calendar_days.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdfrx/pdfrx.dart' as rx;
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -87,6 +89,7 @@ void main() {
     bool includeEvents = true,
     int count = 1,
     PdfPageFormat format = PdfPageFormat.a4,
+    Set<String> zmanim = const {},
   }) async {
     final document = await rx.PdfDocument.openData(
       await createCalendarPdf(
@@ -95,7 +98,7 @@ void main() {
         count: count,
         view: view,
         includeEvents: includeEvents,
-        printedZmanim: const {},
+        printedZmanim: zmanim,
       ),
       sourceName: 'calendar-layouts.pdf',
     );
@@ -329,6 +332,125 @@ void main() {
       expect(CalendarPrintView.week.maxZmanim, 14);
       expect(CalendarPrintView.day.maxZmanim, isNull);
       expect(CalendarPrintView.day.defaultZmanim({'chatzos'}), {'chatzos'});
+    });
+  });
+  // #7655: ב-A5 לרוחב עם 14 זמנים נבחרים הודפסו רק 81 מתוך 98 שעות.
+  group('הדפסת שבוע: כל מה שנבחר נכנס לעמוד', () {
+    // 13 הזמנים בעלי השמות הארוכים ביותר, וזמן של יום שישי בלבד.
+    final ids = {
+      ...([
+            for (final def in kZmanimRegistry)
+              if (def.isRelevant == null) def,
+          ]..sort((a, b) => b.fullName.length.compareTo(a.fullName.length)))
+          .take(13)
+          .map((def) => def.id),
+      'fridayRegularMeal',
+    };
+    final time = RegExp(r'\d{1,2}:\d{2}');
+
+    CalendarState weekWithEvents(int count) {
+      final state = stateFor(CalendarView.week);
+      return state.copyWith(
+        events: [
+          for (var i = 0; i < count; i++) event('אירוע $i', date, color: i % 8),
+        ],
+      );
+    }
+
+    int expectedTimes(CalendarState state) {
+      final start = addCalendarDays(date, -(date.weekday % 7));
+      var total = 0;
+      for (var i = 0; i < 7; i++) {
+        total += calendarPrintedZmanimFor(
+          state,
+          addCalendarDays(start, i),
+          ids,
+        ).length;
+      }
+      return total;
+    }
+
+    test('נבחרו 14 זמנים, כמו התקרה של השבוע', () {
+      expect(ids, hasLength(CalendarPrintView.week.maxZmanim));
+    });
+
+    for (final (name, format) in [
+      ('A5 לרוחב', PdfPageFormat.a5.landscape),
+      ('A5', PdfPageFormat.a5),
+      ('A4 לרוחב', PdfPageFormat.a4.landscape),
+      ('A4', PdfPageFormat.a4),
+      ('Letter לרוחב', PdfPageFormat.letter.landscape),
+    ]) {
+      test('$name: כל השעות של השבוע מודפסות בעמוד אחד', () async {
+        final state = weekWithEvents(4);
+        final expected = expectedTimes(state);
+        expect(expected, greaterThan(90));
+        final result = await render(
+          state,
+          view: CalendarPrintView.week,
+          format: format,
+          zmanim: ids,
+        );
+        expect(result.pages, 1);
+        expect(time.allMatches(result.text).length, expected);
+        for (var i = 0; i < 4; i++) {
+          expect(result.text, contains('אירוע $i'));
+        }
+      });
+    }
+
+    test('אירועים שאין להם מקום מסוכמים ב-"+N" ולא נעלמים', () async {
+      const count = 60;
+      final state = stateFor(CalendarView.week);
+      final result = await render(
+        state.copyWith(
+          events: [
+            // שתי ספרות, כדי ש-'אירוע 01' לא יימצא בתוך 'אירוע 010'.
+            for (var i = 0; i < count; i++)
+              event('אירוע ${'$i'.padLeft(2, '0')}', date),
+          ],
+        ),
+        view: CalendarPrintView.week,
+        format: PdfPageFormat.a5.landscape,
+        zmanim: ids,
+      );
+      final shown = [
+        for (var i = 0; i < count; i++)
+          if (result.text.contains('אירוע ${'$i'.padLeft(2, '0')}')) i,
+      ];
+      expect(shown, isNotEmpty);
+      expect(shown, List.generate(shown.length, (i) => i));
+      expect(shown.length, lessThan(count));
+      expect(result.text, contains('+${count - shown.length}'));
+    });
+
+    test('בלי בחירה: זריחה ושקיעה בכל יום', () async {
+      final document = await rx.PdfDocument.openData(
+        await createCalendarPdf(
+          stateFor(CalendarView.week),
+          PdfPageFormat.a5.landscape,
+          view: CalendarPrintView.week,
+        ),
+        sourceName: 'calendar-week-default.pdf',
+      );
+      addTearDown(document.dispose);
+      final text = (await document.pages.single.loadText())!.fullText;
+      expect(text, contains('זריחה'));
+      expect(text, contains('שקיעה'));
+      expect(time.allMatches(text).length, 14);
+    });
+  });
+
+  group('סדר שורות הזמנים בשבוע', () {
+    test('שם שמופיע רק בחלק מהימים נכנס אחרי השם שקדם לו', () {
+      expect(
+        weekZmanRows([
+          [('א', '1'), ('ג', '3')],
+          [('א', '1'), ('ב', '2'), ('ג', '3')],
+          [('ג', '3'), ('ד', '4')],
+        ]),
+        ['א', 'ב', 'ג', 'ד'],
+      );
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:isolate';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:collection/collection.dart' show mergeSort;
@@ -203,6 +204,26 @@ class _CalendarText {
     fontSize: fontSize,
   ).lineHeight;
 
+  /// כמה שורות תופס [text] ברוחב [maxWidth], כפי ש-[call] ישבור אותו.
+  int lineCount(String text, double fontSize, double maxWidth) =>
+      ShapedTextLayout(
+        fonts: [for (final font in fonts) font.shaper],
+        fontSize: fontSize,
+      ).layout(_printable(text), maxWidth: maxWidth).lines.length;
+
+  /// רוחב השורה הארוכה של [text] בלי שבירה.
+  double textWidth(String text, double fontSize) {
+    final lines = ShapedTextLayout(
+      fonts: [for (final font in fonts) font.shaper],
+      fontSize: fontSize,
+    ).layout(_printable(text), maxWidth: double.infinity).lines;
+    return lines.fold<double>(0, (widest, line) => max(widest, line.width));
+  }
+
+  // מנוע ה-bidi של ההדפסה מכיר embedding אך לא isolate.
+  static String _printable(String text) =>
+      text.replaceAll('\u2066', '\u202a').replaceAll('\u2069', '\u202c');
+
   /// [singleLine] חותך לשורה אחת, כמו `maxLines: 1` בתאים הצרים; [maxLines]
   /// חותך למספר שורות אחר.
   pw.Widget call(
@@ -213,8 +234,7 @@ class _CalendarText {
     bool singleLine = false,
     int? maxLines,
   }) {
-    // מנוע ה-bidi של ההדפסה מכיר embedding אך לא isolate.
-    text = text.replaceAll('\u2066', '\u202a').replaceAll('\u2069', '\u202c');
+    text = _printable(text);
     final widget = ShapedText(
       text,
       fonts: fonts,
@@ -1358,6 +1378,181 @@ pw.Widget _zmanCellLines(
   ),
 );
 
+// ─── Week grid ─────────────────────────────────────────────────────────────
+// הזמנים בטבלה מתחת לימים (השם פעם אחת), ובעמוד קטן כל הגדלים קטנים יחד: שום
+// זמן לא נחתך. אירועים שאין להם מקום מסוכמים ב-"+N", כמו בתא החודש.
+
+/// גדלי הגופן והריווח של עמוד השבוע, לפני הקטנה.
+abstract final class _WeekSizes {
+  static const double dayName = 9;
+  static const double dayNumber = 15;
+  static const double gregorian = 8;
+  static const double mark = 7.5;
+  static const double event = 7.5;
+  static const double more = 6.5;
+  static const double zmanName = 6.5;
+  static const double zmanTime = 7.5;
+  static const double boxPadding = 4;
+  static const double divider = 8;
+  static const double cellPadding = 1.5;
+  static const double gap = 4;
+
+  /// עד כאן מקטינים כדי שכל האירועים ייכנסו; מעבר לזה "+N".
+  static const double eventsMinScale = 0.6;
+
+  /// את הזמנים מקטינים עד כאן, כדי שלא ייחתכו גם בעמוד קטן מאוד.
+  static const double minScale = 0.35;
+}
+
+/// הזמנים של יום אחד (שם, שעה), בסדר של אותו יום.
+typedef DayZmanim = List<(String, String)>;
+
+/// שורות טבלת הזמנים: כל שם פעם אחת. שם של חלק מהימים (הדלקת נרות) נכנס אחרי
+/// השם שקדם לו באותו יום, כך שסדר השעות של כל יום נשמר.
+@visibleForTesting
+List<String> weekZmanRows(List<DayZmanim> days) {
+  final rows = <String>[];
+  for (final day in days) {
+    var insertAt = 0;
+    for (final (name, _) in day) {
+      final existing = rows.indexOf(name);
+      if (existing >= 0) {
+        insertAt = existing + 1;
+        continue;
+      }
+      rows.insert(insertAt++, name);
+    }
+  }
+  return rows;
+}
+
+/// השעה של [name] ביום, ושתי שעות באותו שם (אם יש) יחד.
+String? _zmanTimeOf(DayZmanim day, String name) {
+  final times = [
+    for (final (n, time) in day)
+      if (n == name) time,
+  ];
+  return times.isEmpty ? null : times.join(' / ');
+}
+
+/// מדידת עמוד השבוע בקנה מידה [scale]: גובה הטבלה, הגובה המינימלי של יום,
+/// וכמה אירועים נכנסים בכל יום.
+class _WeekMeasure {
+  _WeekMeasure({
+    required this.font,
+    required this.scale,
+    required this.dayWidth,
+    required this.gutter,
+    required this.rows,
+    required this.zmanim,
+    required this.marks,
+    required this.events,
+  });
+
+  final _CalendarText font;
+  final double scale;
+  final double dayWidth;
+  final double gutter;
+  final List<String> rows;
+  final List<DayZmanim> zmanim;
+  final List<List<PrintMark>> marks;
+  final List<List<CustomEvent>> events;
+
+  double size(double base) => base * scale;
+  double get padding => size(_WeekSizes.boxPadding);
+  double get cellPadding => size(_WeekSizes.cellPadding);
+
+  /// רוחב הטקסט בתוך קופסת יום, אחרי המסגרת, הריפוד ופס הצבע של אירוע.
+  double get _eventTextWidth => dayWidth - 2 * padding - 2 * 0.3 - 1.6 - 4;
+
+  double rowHeight(String name) {
+    final nameLines = font.lineCount(
+      name,
+      size(_WeekSizes.zmanName),
+      gutter - 2 * cellPadding,
+    );
+    final nameHeight = nameLines * font.lineHeight(size(_WeekSizes.zmanName));
+    final timeHeight = font.lineHeight(size(_WeekSizes.zmanTime));
+    return (nameHeight > timeHeight ? nameHeight : timeHeight) +
+        2 * cellPadding;
+  }
+
+  late final List<double> rowHeights = [for (final row in rows) rowHeight(row)];
+
+  /// גובה הטבלה כולה, כולל הרווח מעליה; 0 בלי זמנים.
+  double get tableHeight => rows.isEmpty
+      ? 0
+      : size(_WeekSizes.gap) +
+            rowHeights.fold<double>(0, (sum, h) => sum + h) +
+            AppTokens.borderHairline;
+
+  /// כותרת היום וקו ההפרדה, בלי חגים ואירועים.
+  double get _headerHeight =>
+      font.lineHeight(size(_WeekSizes.dayName)) +
+      font.lineHeight(size(_WeekSizes.dayNumber)) +
+      font.lineHeight(size(_WeekSizes.gregorian)) +
+      size(_WeekSizes.divider) +
+      AppTokens.borderHairline;
+
+  double _marksHeight(int day) => marks[day].isEmpty
+      ? 0
+      : marks[day].length * font.lineHeight(size(_WeekSizes.mark)) + size(3);
+
+  /// מה שקבוע בקופסת היום: מסגרת, ריפוד, פס החג, כותרת וחגים.
+  double fixedHeight(int day) =>
+      2 * padding +
+      2 * 0.3 +
+      2 * AppTokens.borderHairline +
+      (strongestMarkKind(marks[day]) == null ? 0 : _accentHeight) +
+      _headerHeight +
+      _marksHeight(day);
+
+  double eventHeight(CustomEvent event) =>
+      1 +
+      font
+              .lineCount(event.title, size(_WeekSizes.event), _eventTextWidth)
+              .clamp(1, 2) *
+          font.lineHeight(size(_WeekSizes.event));
+
+  double get moreHeight => font.lineHeight(size(_WeekSizes.more));
+
+  /// הגובה של היום עם כל האירועים שלו.
+  double fullDayHeight(int day) => events[day].fold(
+    fixedHeight(day),
+    (height, event) => height + eventHeight(event),
+  );
+
+  /// הגובה שהיום צריך כדי להראות לפחות את האירוע הראשון (ו-"+N" לשאר).
+  double minDayHeight(int day) {
+    final dayEvents = events[day];
+    if (dayEvents.isEmpty) return fixedHeight(day);
+    final first = eventHeight(dayEvents.first);
+    return fixedHeight(day) +
+        (dayEvents.length == 1 ? first : first + moreHeight);
+  }
+
+  double _tallest(double Function(int day) heightOf) => [
+    for (var day = 0; day < marks.length; day++) heightOf(day),
+  ].reduce(max);
+
+  double get fullHeight => _tallest(fullDayHeight) + tableHeight;
+  double get minHeight => _tallest(minDayHeight) + tableHeight;
+
+  /// כמה אירועים נכנסים ביום בגובה [boxHeight]; השאר מסוכמים ב-"+N".
+  int shownEvents(int day, double boxHeight) {
+    final dayEvents = events[day];
+    // מרווח קטן לעיגולי הגובה של המסגרת והריפוד.
+    var left = boxHeight - fixedHeight(day) - 1;
+    for (var i = 0; i < dayEvents.length; i++) {
+      final h = eventHeight(dayEvents[i]);
+      final reserve = i == dayEvents.length - 1 ? 0 : moreHeight;
+      if (left < h + reserve) return i;
+      left -= h;
+    }
+    return dayEvents.length;
+  }
+}
+
 pw.Widget _buildWeekGrid(
   CalendarState state,
   _CalendarText font,
@@ -1369,72 +1564,221 @@ pw.Widget _buildWeekGrid(
     -(state.selectedGregorianDate.weekday % 7),
   );
   final days = List.generate(7, (i) => addCalendarDays(startDate, i));
+  String display(String time) =>
+      zmanTimeForDisplay(time, twelveHourClock: state.twelveHourClock);
+  // בלי בחירה שמורה: זריחה ושקיעה, כמו בלוח השבועי.
+  DayZmanim sunriseSunset(DateTime date) {
+    final times = calculateDailyTimes(
+      date,
+      state.selectedCity,
+      only: const {'sunrise', 'sunset'},
+    );
+    return [
+      if (times['sunrise'] case final time? when time.isNotEmpty)
+        ('זריחה', display(time)),
+      if (times['sunset'] case final time? when time.isNotEmpty)
+        ('שקיעה', display(time)),
+    ];
+  }
 
-  return pw.Row(
-    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-    children: days.map((date) {
-      final jd = JewishDate.fromDateTime(date);
-      final dailyTimes = zmanim == null
-          ? calculateDailyTimes(
-              date,
-              state.selectedCity,
-              only: const {'sunrise', 'sunset'},
-            )
-          : const <String, String>{};
-      final chosen = zmanim == null
-          ? const <(String, String)>[]
-          : calendarPrintedZmanimFor(state, date, zmanim);
-      String display(String time) =>
-          zmanTimeForDisplay(time, twelveHourClock: state.twelveHourClock);
-      final events = _eventsForDate(date, state, includeEvents);
-      final marks = printMarksForDate(date, inIsrael: state.inIsrael);
-      final kind = strongestMarkKind(marks);
-      final isShabbat = date.weekday == DateTime.saturday;
-      return pw.Expanded(
-        child: _dayBox(
-          kind: kind,
-          isShabbat: isShabbat,
-          padding: 4,
+  final dayZmanim = [
+    for (final date in days)
+      zmanim == null
+          ? sunriseSunset(date)
+          : calendarPrintedZmanimFor(state, date, zmanim),
+  ];
+  final rows = weekZmanRows(dayZmanim);
+  final marks = [
+    for (final date in days) printMarksForDate(date, inIsrael: state.inIsrael),
+  ];
+  final events = [
+    for (final date in days) _eventsForDate(date, state, includeEvents),
+  ];
+
+  return pw.LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints!.maxWidth;
+      final height = constraints.maxHeight;
+      // עמודת השמות רחבה כמו השם הארוך, כך שרוב השמות בשורה אחת.
+      final gutter = rows.isEmpty
+          ? 0.0
+          : (rows
+                        .map((r) => font.textWidth(r, _WeekSizes.zmanName))
+                        .reduce(max) +
+                    2 * _WeekSizes.cellPadding +
+                    1)
+                .clamp(56.0, width * 0.25)
+                .toDouble();
+      _WeekMeasure measure(double scale) => _WeekMeasure(
+        font: font,
+        scale: scale,
+        dayWidth: (width - gutter) / 7,
+        gutter: gutter,
+        rows: rows,
+        zmanim: dayZmanim,
+        marks: marks,
+        events: events,
+      );
+      // הגובה כמעט ליניארי בקנה המידה, אבל שבירת השורות משתנה, ולכן כמה צעדים.
+      _WeekMeasure fit(
+        _WeekMeasure m,
+        double Function(_WeekMeasure) needed,
+        double floor,
+      ) {
+        for (var i = 0; i < 6 && needed(m) > height; i++) {
+          final next = (m.scale * height / needed(m) * 0.98).clamp(floor, 1.0);
+          if (next >= m.scale) break;
+          m = measure(next);
+        }
+        return m;
+      }
+
+      var m = fit(measure(1), (m) => m.fullHeight, _WeekSizes.eventsMinScale);
+      m = fit(m, (m) => m.minHeight, _WeekSizes.minScale);
+      final boxHeight = height - m.tableHeight;
+      const tableBorder = pw.BorderSide(
+        color: CalendarPrintPalette.grid,
+        width: AppTokens.borderHairline,
+      );
+
+      pw.Widget dayBox(int index) {
+        final date = days[index];
+        final jd = JewishDate.fromDateTime(date);
+        final dayEvents = events[index];
+        final shown = m.shownEvents(index, boxHeight);
+        final hidden = dayEvents.length - shown;
+        return _dayBox(
+          kind: strongestMarkKind(marks[index]),
+          isShabbat: date.weekday == DateTime.saturday,
+          padding: m.padding,
           children: [
             font(
               kHebrewDays[date.weekday % 7],
-              9,
+              m.size(_WeekSizes.dayName),
               color: CalendarPrintPalette.muted,
             ),
-            font(formatHebrewDay(jd.getJewishDayOfMonth()), 15),
+            font(
+              formatHebrewDay(jd.getJewishDayOfMonth()),
+              m.size(_WeekSizes.dayNumber),
+            ),
             font(
               '${date.day}/${date.month}',
-              8,
+              m.size(_WeekSizes.gregorian),
               color: CalendarPrintPalette.muted,
             ),
             pw.Container(
-              margin: const pw.EdgeInsets.symmetric(vertical: 4),
+              margin: pw.EdgeInsets.symmetric(
+                vertical: m.size(_WeekSizes.divider) / 2,
+              ),
               height: AppTokens.borderHairline,
               color: CalendarPrintPalette.grid,
             ),
-            for (final mark in marks) _markLine(font, mark, 7.5),
-            if (marks.isNotEmpty) pw.SizedBox(height: 3),
-            if (dailyTimes['sunrise'] case final sunrise?)
-              font(
-                'זריחה ${display(sunrise)}',
-                7,
-                color: CalendarPrintPalette.zman,
+            for (final mark in marks[index])
+              _markLine(font, mark, m.size(_WeekSizes.mark)),
+            if (marks[index].isNotEmpty) pw.SizedBox(height: m.size(3)),
+            for (final event in dayEvents.take(shown))
+              _eventLine(
+                font,
+                event,
+                m.size(_WeekSizes.event),
+                singleLine: false,
               ),
-            if (dailyTimes['sunset'] case final sunset?)
+            if (hidden > 0)
               font(
-                'שקיעה ${display(sunset)}',
-                7,
-                color: CalendarPrintPalette.zman,
+                '+$hidden',
+                m.size(_WeekSizes.more),
+                color: CalendarPrintPalette.muted,
               ),
-            if (dailyTimes['sunrise'] != null || dailyTimes['sunset'] != null)
-              pw.SizedBox(height: 4),
-            for (final (name, time) in chosen) _zmanCellLines(font, name, time),
-            if (chosen.isNotEmpty) pw.SizedBox(height: 4),
-            for (final event in events.take(4))
-              _eventLine(font, event, 7.5, singleLine: false),
           ],
-        ),
+        );
+      }
+
+      pw.Widget zmanCell(int index, String name, double rowHeight) {
+        final date = days[index];
+        final kind = strongestMarkKind(marks[index]);
+        final time = _zmanTimeOf(dayZmanim[index], name);
+        return pw.Container(
+          height: rowHeight,
+          alignment: pw.Alignment.center,
+          decoration: pw.BoxDecoration(
+            color: kind == PrintMarkKind.yomTov
+                ? CalendarPrintPalette.yomTovTint
+                : date.weekday == DateTime.saturday
+                ? CalendarPrintPalette.shabbatTint
+                : null,
+            border: pw.Border(right: tableBorder),
+          ),
+          child: time == null
+              ? null
+              : font(
+                  time,
+                  m.size(_WeekSizes.zmanTime),
+                  color: CalendarPrintPalette.zman,
+                  align: ShapedTextAlign.center,
+                  singleLine: true,
+                ),
+        );
+      }
+
+      return pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.SizedBox(
+            height: boxHeight,
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                if (gutter > 0) pw.SizedBox(width: gutter),
+                for (var i = 0; i < 7; i++) pw.Expanded(child: dayBox(i)),
+              ],
+            ),
+          ),
+          if (rows.isNotEmpty) ...[
+            pw.SizedBox(height: m.size(_WeekSizes.gap)),
+            pw.Container(
+              decoration: pw.BoxDecoration(
+                border: pw.Border(
+                  top: tableBorder,
+                  left: tableBorder,
+                  right: tableBorder,
+                ),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  for (final (r, name) in rows.indexed)
+                    pw.Container(
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border(bottom: tableBorder),
+                      ),
+                      child: pw.Row(
+                        children: [
+                          pw.Container(
+                            width: gutter,
+                            height: m.rowHeights[r],
+                            padding: pw.EdgeInsets.symmetric(
+                              horizontal: m.cellPadding,
+                            ),
+                            alignment: pw.Alignment.centerRight,
+                            child: font(
+                              name,
+                              m.size(_WeekSizes.zmanName),
+                              color: CalendarPrintPalette.muted,
+                            ),
+                          ),
+                          for (var i = 0; i < 7; i++)
+                            pw.Expanded(
+                              child: zmanCell(i, name, m.rowHeights[r]),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
       );
-    }).toList(),
+    },
   );
 }
