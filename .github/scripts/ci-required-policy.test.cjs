@@ -398,7 +398,9 @@ test('run-ci makes the extended suite required while the label is on', () => {
   const result = decide({ labels: ['run-ci'], runs: [flutterClosed(), ...guards()] });
   assert.ok(labelsOf(result).includes('CI result'));
   assert.equal(result.state, 'pending');
-  assert.equal(decide({ labels: ['run-ci'], runs: [flutterOpen(), ...guards()] }).state, 'success');
+  // The UI file of the default change is also named by ui_before_after.yml, which the label makes required.
+  assert.equal(decide({ labels: ['run-ci'], runs: [flutterOpen(), ...guards()] }).state, 'pending');
+  assert.equal(decide({ labels: ['run-ci'], runs: [flutterOpen(), ...guards(), gated('ui_before_after.yml')] }).state, 'success');
 });
 
 test('removing run-ci or adding another label does not drop a requirement that comes from the paths', () => {
@@ -421,7 +423,7 @@ test('a failure stays after run-ci is removed and the run is retried without it'
 test('a flaky job that passes on retry passes (flaky-ci)', () => {
   const first = flutterOpen({ 'Test (shard 1/5)': 'failure' });
   const retried = attempt(first, [['Test (shard 1/5)', 'success'], ['CI result', 'success']]);
-  assert.equal(decide({ labels: ['run-ci'], runs: [first, retried, ...guards()] }).state, 'success');
+  assert.equal(decide({ labels: ['run-ci'], runs: [first, retried, ...guards(), gated('ui_before_after.yml')] }).state, 'success');
 });
 
 test('a retry in progress keeps the PR pending, not failed', () => {
@@ -443,7 +445,7 @@ test('a failed job blocks even when its workflow is not required', () => {
 });
 
 test('a failed native change detection only widens the run, like in CI result', () => {
-  const result = decide({ labels: ['run-ci'], runs: [flutterOpen({ 'Detect native changes': 'failure', 'CI result': 'success' }), ...guards()] });
+  const result = decide({ labels: ['run-ci'], runs: [flutterOpen({ 'Detect native changes': 'failure', 'CI result': 'success' }), ...guards(), gated('ui_before_after.yml')] });
   assert.equal(result.state, 'success');
 });
 

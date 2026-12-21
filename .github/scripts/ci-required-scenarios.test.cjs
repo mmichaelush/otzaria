@@ -81,12 +81,16 @@ class FakeRepo {
     this.run('goldens_guard.yml', JOBS.goldens(), { sha });
     this.run('ui_baseline_guard.yml', JOBS.uiBaseline(), { sha });
     this.run('signing_guard.yml', JOBS.signingGuard(), { sha });
+    // With run-ci the gated workflows whose paths match run as well (ui_before_after.yml for a UI file).
+    if (this.labels.includes('run-ci')) this.settleDedicated(sha);
   }
 
   // The whole extended suite on top (what run-ci adds).
   settleExtended(sha = this.head, overrides = {}) {
     this.runs = this.runs.filter(r => !(r.head_sha === sha && r.path.endsWith('flutter_tests.yml')));
     this.run('flutter_tests.yml', JOBS.flutterOpen(overrides), { sha });
+    // With run-ci every gated workflow whose paths match the PR runs too (ui_before_after.yml for a UI file).
+    this.settleDedicated(sha);
   }
 
   // The path-filtered workflows this PR's files require, gated or not (derived from the real workflows,
