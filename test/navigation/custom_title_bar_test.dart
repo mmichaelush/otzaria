@@ -502,7 +502,7 @@ void main() {
         matching: find.byType(TextButton),
       );
       expect(button, findsOneWidget);
-      final icon = find.byIcon(FluentIcons.add_square_24_regular);
+      final icon = find.byIcon(OtzariaIcons.window_overlap_24_regular);
       expect(icon, findsOneWidget, reason: 'no separate "+" button remains');
       expect(find.descendant(of: button, matching: icon), findsOneWidget);
       expect(
@@ -534,7 +534,10 @@ void main() {
         'show no name', (tester) async {
       await pump(tester, workspaceBloc: blocOf([study]));
       expect(find.byKey(nameKey), findsNothing);
-      expect(find.byIcon(FluentIcons.add_square_24_regular), findsOneWidget);
+      expect(
+        find.byIcon(OtzariaIcons.window_overlap_24_regular),
+        findsOneWidget,
+      );
 
       await pump(tester);
       expect(tester.takeException(), isNull);
@@ -546,7 +549,10 @@ void main() {
         size: const Size(500, 800),
       );
       expect(find.byKey(nameKey), findsNothing);
-      expect(find.byIcon(FluentIcons.add_square_24_regular), findsOneWidget);
+      expect(
+        find.byIcon(OtzariaIcons.window_overlap_24_regular),
+        findsOneWidget,
+      );
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('a medium window with many tabs and a status pill shows no '
@@ -2852,41 +2858,71 @@ void main() {
       );
     }
 
-    testWidgets('השהייה מעל כרטיסיה בגרירה פותחת אותה', (tester) async {
-      final first = _makeTextTab('ספר א');
-      final second = _makeTextTab('ספר ב');
-      final tabsBloc = _SelectingTabsBloc(
-        TabsState(tabs: [first, second], currentTabIndex: 0),
-      );
-      final navigationBloc = _TestNavigationBloc(
-        const NavigationState(currentScreen: Screen.reading),
-      );
-      final settingsBloc = _TestSettingsBloc(SettingsState.initial());
+    testWidgets(
+      'גרירת כרטיסיה לאורך הרצועה אינה מציגה את הכרטיסיות שהיא עוברת (issue #7690)',
+      (tester) async {
+        final tabs = [
+          _makeTextTab('בראשית'),
+          _makeTextTab('ספר ב'),
+          _makeTextTab('ספר ג'),
+          _makeTextTab('ספר ד'),
+        ];
+        final tabsBloc = _SelectingTabsBloc(
+          TabsState(tabs: tabs, currentTabIndex: 0),
+        );
+        final navigationBloc = _TestNavigationBloc(
+          const NavigationState(currentScreen: Screen.reading),
+        );
+        final settingsBloc = _TestSettingsBloc(SettingsState.initial());
 
-      addTearDown(() async {
-        first.dispose();
-        second.dispose();
-        await tabsBloc.close();
-        await navigationBloc.close();
-        await settingsBloc.close();
-      });
+        addTearDown(() async {
+          for (final tab in tabs) {
+            tab.dispose();
+          }
+          await tabsBloc.close();
+          await navigationBloc.close();
+          await settingsBloc.close();
+        });
 
-      await _setSurfaceSize(tester, const Size(1200, 800));
-      await _pumpTitleBar(
-        tester,
-        tabsBloc: tabsBloc,
-        navigationBloc: navigationBloc,
-        settingsBloc: settingsBloc,
-      );
-      await tester.pumpAndSettle();
+        await _setSurfaceSize(tester, const Size(1200, 800));
+        await _pumpTitleBar(
+          tester,
+          tabsBloc: tabsBloc,
+          navigationBloc: navigationBloc,
+          settingsBloc: settingsBloc,
+        );
+        await tester.pumpAndSettle();
 
-      tester
-          .widget<ReadingTabStrip>(find.byType(ReadingTabStrip))
-          .onSpringOpen!(second);
-      await tester.pumpAndSettle();
+        // המרכזים לפני הגרירה: בזמן הגרירה השכנות זזות ומפנות מקום.
+        final centers = [
+          for (final title in ['ספר ב', 'ספר ג', 'ספר ד'])
+            tester.getCenter(find.text(title)),
+        ];
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('בראשית')),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump(const Duration(milliseconds: 20));
 
-      expect(tabsBloc.state.currentTabIndex, 1);
-    });
+        // משתהים מעל כל כרטיסיה בדרך, פריים אחר פריים: הפעילה נשארת בראשית.
+        for (final center in centers) {
+          await gesture.moveTo(center);
+          for (var frame = 0; frame < 10; frame++) {
+            await tester.pump(const Duration(milliseconds: 100));
+            expect(tabsBloc.state.currentTabIndex, 0);
+          }
+        }
+        expect(tabsBloc.addedEvents.whereType<SetCurrentTab>(), isEmpty);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        final moves = tabsBloc.addedEvents.whereType<MoveTab>().toList();
+        expect(moves, hasLength(1));
+        expect(moves.single.tab, same(tabs[0]));
+        expect(moves.single.newIndex, greaterThan(0));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
 
     testWidgets('סידור מחדש שולח MoveTab בלבד — הבחירה בנגררת נעשית ב-bloc', (
       tester,
@@ -5108,7 +5144,7 @@ void main() {
     );
 
     final bookmarkX = tester
-        .getCenter(find.byIcon(FluentIcons.bookmark_24_regular))
+        .getCenter(find.byIcon(FluentIcons.bookmark_multiple_24_regular))
         .dx;
     final searchX = tester.getCenter(find.byType(TabSearchButton)).dx;
     final tabX = tester.getCenter(find.text('ספר א')).dx;

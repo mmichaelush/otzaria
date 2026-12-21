@@ -4,7 +4,7 @@ import 'package:otzaria/text_book/view/page_shape/utils/page_shape_default_comme
 import 'package:otzaria/library/hidden/hidden_library_store.dart';
 import 'package:otzaria/library/hidden/hidden_titles.dart';
 
-import 'package:otzaria/tzurat_hadaf/repository/fixed_page_preferences.dart';
+import 'package:otzaria/text_book/utils/view_mode_preferences.dart';
 import 'package:otzaria/tzurat_hadaf/repository/talmud_daf_availability.dart';
 
 import 'dart:async';
@@ -204,6 +204,7 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
   bool _isWarmingContentCache = false;
   String? _cachedPageShapeTargetBookTitlesKey;
   List<String>? _cachedPageShapeTargetBookTitles;
+  ({TextBook book, List<String> titles})? _pageShapeTargets;
   bool _isLoadingLinks = false;
   String? _linksWorkspaceId;
   ({bool force, Iterable<String>? targetBookTitlesOverride})?
@@ -232,6 +233,10 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
   int _openingCommentatorsLoadGeneration = 0;
   Completer<void>? _openingCommentatorsReady;
   int _visibilityRefreshGeneration = 0;
+
+  /// טעינה חדשה או איפוס פוסלים את קריאת הציונים הקודמת.
+  int _savedAnchorMarkersGeneration = 0;
+  Set<TextDisplaySlot>? _anchorSlotsEditedWhileLoading;
 
   /// הכשל האחרון שנרשם בטעינת המפרשים, כדי שטעינה חוזרת לא תכפיל רשומה.
   String? _loggedCommentatorsFailure;
@@ -334,6 +339,7 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
     on<UpdateLinkTypeFilter>(_onUpdateLinkTypeFilter);
     on<ApplyDisplayPatch>(_onApplyDisplayPatch);
     on<ClearDisplayOverrides>(_onClearDisplayOverrides);
+    on<ApplySavedAnchorMarkers>(_onApplySavedAnchorMarkers);
     on<ToggleContinuousReadingMode>(_onToggleContinuousReadingMode);
     on<UpdateVisibleIndecies>(_onUpdateVisibleIndecies);
     on<TextBookSelectionEvent>(_onSelectionEvent);
@@ -829,6 +835,7 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
   }
 
   void _setAwaitingInitialPageShapeVisibleSync(bool value) {
+    _pageShapeTargets = null;
     _awaitingInitialPageShapeVisibleSync = value;
   }
 
@@ -875,6 +882,8 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
     bool initialShowPageShapeView = false;
     bool initialShowFixedPageView = false;
     bool resolveFixedPageDefault = false;
+    bool resolveReaderViewKind = false;
+    bool resolveCommentaryPosition = false;
     int? pinpointHighlightIndex;
     String? pinpointHighlightText;
 
@@ -882,7 +891,6 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
     Set<String> existingUnresolvedCommentators = const {};
     List<CommentatorGroup> existingCommentatorGroups = const [];
     var existingCommentatorsLoaded = false;
-    TextDisplayLayer? preservedDisplayOverrides;
 
     if (state is TextBookLoaded && event.preserveState) {
       final currentState = state as TextBookLoaded;
@@ -911,7 +919,6 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
       existingUnresolvedCommentators = currentState.unresolvedCommentators;
       existingCommentatorGroups = currentState.commentatorGroups;
       existingCommentatorsLoaded = currentState.commentatorsLoaded;
-      preservedDisplayOverrides = currentState.displayOverrides;
       pinpointHighlightIndex = currentState.pinpointHighlightIndex;
       pinpointHighlightText = currentState.pinpointHighlightText;
     } else if (state is TextBookInitial) {
@@ -948,6 +955,8 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
       initialShowPageShapeView = initial.showPageShapeView;
       initialShowFixedPageView = initial.showFixedPageView;
       resolveFixedPageDefault = initial.resolveFixedPageDefault;
+      resolveReaderViewKind = initial.resolveReaderViewKind;
+      resolveCommentaryPosition = initial.resolveCommentaryPosition;
       pinpointHighlightIndex = initial.pinpointHighlightIndex;
       pinpointHighlightText = initial.pinpointHighlightText;
 
@@ -972,6 +981,20 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
     // במקביל לטעינת התוכן, כדי שה-UI יקבל את ההגבלה כבר במצב ה-Loaded.
     // גם בטעינה-מחדש: הספרייה עשויה להתעדכן בינתיים.
     final protectionFuture = _protectionLoader(book);
+    // ציוני המפרשים השמורים לספר (#7663) נקראים במקביל לתוכן. כש"שמירת
+    // התאמות לכל ספר" דלוקה הם חלק מקובץ הספר שנטען למטה.
+    TextDisplayLayer? savedAnchorMarkers;
+    final anchorMarkersGeneration = ++_savedAnchorMarkersGeneration;
+    _anchorSlotsEditedWhileLoading = {};
+    final perBookSettingsEnabled =
+        Settings.getValue<bool>(SettingsRepository.keyEnablePerBookSettings) ??
+        false;
+    final savedAnchorMarkersFuture = perBookSettingsEnabled
+        ? null
+        : loadPerBookAnchorMarkers(book).then(
+            (layer) => savedAnchorMarkers = layer,
+            onError: (Object _) => TextDisplayLayer.empty,
+          );
     // ההערות מהמסד קובעות אם 'הערות' זמין כבר ב-emit הראשון. כשל בהן נכשל
     // את הטעינה (TextBookError) כשהן נדרשות למטה, ולא כשגיאה לא-מטופלת.
     final bookNotesFuture = _bookNotesLoader(book);
@@ -1112,29 +1135,25 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
         categoryId: book.categoryId,
         fileType: book.fileType,
       );
-      final perBookSettingsEnabled =
-          Settings.getValue<bool>(
-            SettingsRepository.keyEnablePerBookSettings,
-          ) ??
-          false;
       final perBookSettings = perBookSettingsEnabled
           ? await TextBookPerBookSettings.load(book)
           : null;
+      if (resolveReaderViewKind || resolveCommentaryPosition) {
+        final groupsLoad = TalmudDafAvailability.loadGroupsForReader(book);
+        if (groupsLoad != null) await groupsLoad;
+      }
+      if (resolveReaderViewKind) {
+        final fixed = ViewModePreferences.fixedPageOf(book);
+        final columns = ViewModePreferences.columnsOf(book);
+        initialShowFixedPageView = fixed == true;
+        initialShowPageShapeView = columns == true;
+        resolveFixedPageDefault =
+            fixed == null &&
+            columns == null &&
+            TalmudDafAvailability.isCandidate(book);
+      }
       final bookDisplayLayer =
           perBookSettings?.effectiveDisplayLayer ?? TextDisplayLayer.empty;
-      // שינוי הגדרות ניקוד/פיסוק גלובלי מפיל את העקיפה הזמנית של הגוף באותו
-      // שדה כדי שהערך החדש ייראה; שינוי גופן בלבד משמר את בחירת המשתמש.
-      // עקיפות כרטיסיית המפרשים נשמרות תמיד.
-      final displayOverrides =
-          (preservedDisplayOverrides ?? TextDisplayLayer.empty).mapPatches(
-            (slot, patch) => slot.target == TextTarget.body
-                ? patch.copyWith(
-                    clearNikud: !event.preserveRemoveNikud,
-                    clearTeamim: !event.preserveRemoveNikud,
-                    clearPunctuation: !event.preserveRemovePunctuation,
-                  )
-                : patch,
-          );
       if (initialShowFixedPageView || resolveFixedPageDefault) {
         // ספר שנפתח מקישור מגיע בלי מזהה, וצורת הדף מזהה מסכת לפיו.
         if (book.id == null && TalmudDafAvailability.isCandidate(book)) {
@@ -1146,6 +1165,11 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
           book,
           tableOfContents,
         );
+        if (!initialShowFixedPageView) {
+          initialShowPageShapeView =
+              initialShowPageShapeView ||
+              ViewModePreferences.fallbackColumnsOf(book) == true;
+        }
       }
       final initialLinksWait = Stopwatch();
       final initialAnchorLinesFuture =
@@ -1159,8 +1183,7 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
               !TextDisplayResolver.resolve(
                 slot: TextDisplaySlot.root,
                 layers: [
-                  displayOverrides,
-                  bookDisplayLayer,
+                  savedAnchorMarkers ?? bookDisplayLayer,
                   ...displayPolicy.layersFor(isTanach: isTanach),
                 ],
               ).showAnchorMarkers
@@ -1226,10 +1249,37 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
       if (emit.isDone || isClosed) return;
       _openAttempt?.phase('emit');
       final latest = state;
-      if (event.preserveState && latest is TextBookLoaded) {
-        commentators = latest.activeCommentators;
-        hasExplicitCommentators = latest.hasExplicitCommentators;
+      final latestLoaded = event.preserveState && latest is TextBookLoaded
+          ? latest
+          : null;
+      if (latestLoaded != null) {
+        commentators = latestLoaded.activeCommentators;
+        hasExplicitCommentators = latestLoaded.hasExplicitCommentators;
       }
+      final savedLayer = perBookSettingsEnabled
+          ? bookDisplayLayer
+          : savedAnchorMarkers;
+      var effectiveBookDisplayLayer =
+          latestLoaded?.bookDisplayLayer ?? TextDisplayLayer.empty;
+      if (anchorMarkersGeneration == _savedAnchorMarkersGeneration &&
+          savedLayer != null) {
+        effectiveBookDisplayLayer = _keepEditedAnchorMarkers(
+          savedLayer,
+          effectiveBookDisplayLayer,
+        );
+        _anchorSlotsEditedWhileLoading = null;
+      }
+      // עקיפות שנערכו או אופסו בזמן הטעינה נשמרות מהמצב העדכני.
+      final displayOverrides =
+          (latestLoaded?.displayOverrides ?? TextDisplayLayer.empty).mapPatches(
+            (slot, patch) => slot.target == TextTarget.body
+                ? patch.copyWith(
+                    clearNikud: !event.preserveRemoveNikud,
+                    clearTeamim: !event.preserveRemoveNikud,
+                    clearPunctuation: !event.preserveRemovePunctuation,
+                  )
+                : patch,
+          );
       if (_pendingOpeningCommentators case final selection?) {
         commentators = selection;
         hasExplicitCommentators = true;
@@ -1241,6 +1291,17 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
       existingCommentatorGroups = _withoutHiddenGroups(
         existingCommentatorGroups,
       );
+      final savedPosition = resolveCommentaryPosition
+          ? ViewModePreferences.positionOf(book)
+          : null;
+      final legacyBelow = perBookSettings?.commentatorsBelow;
+      final initialSplitView =
+          savedPosition ??
+          (!event.preserveState &&
+                  legacyBelow != null &&
+                  ViewModePreferences.positionOf(book) == null
+              ? !legacyBelow
+              : event.showSplitView);
       TextBookLoaded loadedState = TextBookLoaded(
         book: book,
         protection: protection,
@@ -1262,7 +1323,7 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
             : perBookSettings?.commentatorsFontSize,
         lineHeight: perBookSettings?.lineHeight,
         showLeftPane: initialShowLeftPane,
-        showSplitView: event.showSplitView,
+        showSplitView: initialSplitView,
         showPageShapeView:
             initialShowPageShapeView && !initialShowFixedPageView,
         showFixedPageView: initialShowFixedPageView,
@@ -1271,7 +1332,7 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
         commentatorGroups: existingCommentatorGroups,
         isTanach: isTanach,
         displayPolicy: displayPolicy,
-        bookDisplayLayer: bookDisplayLayer,
+        bookDisplayLayer: effectiveBookDisplayLayer,
         displayOverrides: displayOverrides,
         supportsContinuousReadingMode: supportsContinuousReading,
         continuousReadingMode: effectiveContinuousReading,
@@ -1375,7 +1436,17 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
 
       _enrichHeCategoriesInBackground(book, enrichment);
       _loadDivineNamesInBackground(book);
+      if (savedLayer == null) {
+        savedAnchorMarkersFuture?.then((layer) {
+          if (!isClosed) {
+            add(ApplySavedAnchorMarkers(book, layer, anchorMarkersGeneration));
+          }
+        });
+      }
     } catch (e, st) {
+      if (anchorMarkersGeneration == _savedAnchorMarkersGeneration) {
+        _anchorSlotsEditedWhileLoading = null;
+      }
       debugPrint('Error loading textbook: $e\n$st');
       RecentBookOpens.instance.logLoadError(
         book,
@@ -1479,7 +1550,13 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
   ) {
     if (state is TextBookLoaded) {
       final currentState = state as TextBookLoaded;
-      Settings.setValue<bool>('key-splited-view', event.show);
+      if (event.remember) {
+        ViewModePreferences.rememberPosition(
+          currentState.book,
+          beside: event.show,
+        );
+      }
+      if (event.show == currentState.showSplitView) return;
       final updatedState = currentState.copyWith(
         showSplitView: event.show,
         selectedIndex: currentState.selectedIndex,
@@ -1500,13 +1577,11 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
     if (state is TextBookLoaded) {
       final currentState = state as TextBookLoaded;
 
-      PageShapeSettingsManager.saveViewModePreference(
-        currentState.book.title,
-        event.show,
-      );
-
-      if (event.show) {
-        unawaited(FixedPagePreferences.save(currentState.book, false));
+      if (event.remember) {
+        ViewModePreferences.rememberKind(
+          currentState.book,
+          event.show ? ReaderViewKind.columns : ReaderViewKind.text,
+        );
       }
       _setAwaitingInitialPageShapeVisibleSync(event.show);
       final updatedState = currentState.copyWith(
@@ -1538,11 +1613,12 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
           event.navigationEpoch != readingNavigationEpoch?.value) {
         return;
       }
-      legacyColumns = PageShapeSettingsManager.getViewModePreference(
-        current.book.title,
+      legacyColumns = ViewModePreferences.fallbackColumnsOf(current.book);
+    } else if (event.remember) {
+      ViewModePreferences.rememberKind(
+        current.book,
+        event.show ? ReaderViewKind.fixedPage : ReaderViewKind.text,
       );
-    } else {
-      unawaited(FixedPagePreferences.save(current.book, event.show));
     }
     _setAwaitingInitialPageShapeVisibleSync(
       event.show || legacyColumns == true,
@@ -1670,6 +1746,8 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
       view: currentState.activeView,
       channel: TextChannel.display,
     );
+    final pendingAnchorSlots = _anchorSlotsEditedWhileLoading;
+    if (event.patch.anchorMarkers != null) pendingAnchorSlots?.add(slot);
     final overrides = currentState.displayOverrides;
     final previous = overrides.patchFor(slot);
     final bookLayers = [
@@ -1709,11 +1787,14 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
             patch.holyName,
             retained.holyName,
           ),
-          clearAnchorMarkers: wasReverted(
-            previous.anchorMarkers,
-            patch.anchorMarkers,
-            retained.anchorMarkers,
-          ),
+          // הערך שנראה מורש בזמן הקריאה עשוי להשתנות כשיגיעו ציונים שמורים.
+          clearAnchorMarkers:
+              pendingAnchorSlots == null &&
+              wasReverted(
+                previous.anchorMarkers,
+                patch.anchorMarkers,
+                retained.anchorMarkers,
+              ),
           clearDivineNames: wasReverted(
             previous.divineNames,
             patch.divineNames,
@@ -1739,12 +1820,61 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
     }
   }
 
+  TextDisplayLayer _keepEditedAnchorMarkers(
+    TextDisplayLayer loaded,
+    TextDisplayLayer current,
+  ) {
+    var layer = loaded;
+    for (final slot
+        in _anchorSlotsEditedWhileLoading ?? const <TextDisplaySlot>{}) {
+      final anchorMarkers = current.patchFor(slot).anchorMarkers;
+      layer = layer.withSlot(
+        slot,
+        loaded
+            .patchFor(slot)
+            .copyWith(
+              anchorMarkers: anchorMarkers,
+              clearAnchorMarkers: anchorMarkers == null,
+            ),
+      );
+    }
+    return layer;
+  }
+
+  void _onApplySavedAnchorMarkers(
+    ApplySavedAnchorMarkers event,
+    Emitter<TextBookState> emit,
+  ) {
+    final currentState = state;
+    if (currentState is! TextBookLoaded ||
+        event.generation != _savedAnchorMarkersGeneration ||
+        PerBookSettings.bookKey(currentState.book) !=
+            PerBookSettings.bookKey(event.book)) {
+      return;
+    }
+    final layer = _keepEditedAnchorMarkers(
+      event.layer,
+      currentState.bookDisplayLayer,
+    );
+    _anchorSlotsEditedWhileLoading = null;
+    if (layer == currentState.bookDisplayLayer) return;
+    emit(
+      currentState.copyWith(
+        bookDisplayLayer: layer,
+        selectedIndex: currentState.selectedIndex,
+      ),
+    );
+  }
+
   void _onClearDisplayOverrides(
     ClearDisplayOverrides event,
     Emitter<TextBookState> emit,
   ) {
     final currentState = state;
     if (currentState is! TextBookLoaded) return;
+    _savedAnchorMarkersGeneration++;
+    _anchorSlotsEditedWhileLoading = null;
+    unawaited(clearPerBookAnchorMarkers(currentState.book));
     emit(
       currentState.copyWith(
         displayOverrides: TextDisplayLayer.empty,
@@ -1887,6 +2017,7 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
   void _resetLoadedLinksWindow(TextBook book) {
     _linksLoadGeneration++;
     _linksWorkspaceId = null;
+    _pageShapeTargets = null;
     _loadedLinksBookTitle = book.title;
     _loadedLinksStart = null;
     _loadedLinksEnd = null;
@@ -1984,6 +2115,9 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
     TextBookLoaded state,
     String? workspaceId,
   ) async {
+    final shown = _pageShapeTargets;
+    if (shown != null && identical(shown.book, state.book)) return shown.titles;
+
     final candidateCommentators = {
       ...state.availableCommentators,
       ...state.activeCommentators,
@@ -3838,6 +3972,7 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
     }
 
     _linksWorkspaceId = event.workspaceId;
+    _pageShapeTargets = event.pageShapeTargets;
     final currentState = state as TextBookLoaded;
     _loadLinksInBackground(
       currentState.book,

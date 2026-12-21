@@ -508,7 +508,7 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
                   key: TourTargetKeys.of(context).titleBarBookmarkButton,
                   size: AppIconButtonSize.small,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  icon: const Icon(FluentIcons.bookmark_24_regular),
+                  icon: const Icon(FluentIcons.bookmark_multiple_24_regular),
                   tooltip: context.settingsText(
                     'הצג סימניות ({shortcut})',
                     args: {
@@ -742,9 +742,9 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
               ? tabWidths.selected
               : tabWidths.unselected,
       ],
-      // גרירה אינה בוחרת כרטיסיה: התצוגה נשארת על הספר שהמשתמש קורא, ומשתנה
-      // רק אם הוא משתהה מעל כרטיסיה אחרת.
-      onDragStarted: () => _pendingTabSelection = null,
+      // גרירה אינה בוחרת כרטיסיה: התצוגה נשארת על הספר שהמשתמש קורא, גם
+      // כשהכרטיסיה הנגררת עוברת מעל כרטיסיות אחרות (#7690).
+      onTabGestureClaimed: () => _pendingTabSelection = null,
       // סימון שטח הטאב ל-hit-test, כדי שה-double-tap-to-maximize שבמסגרת
       // ידלג עליו (ראה _EmptyAreaDoubleTapRecognizer).
       // הריחוף משנה רק את הכרטיסיה ואת המפריד של השכנה שאחריה, ולכן רק הן
@@ -1006,7 +1006,7 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
         AppMenuEntry(
           value: () => _showSaveWorkspaceDialog(context),
           label: context.settingsText('החלף שולחן עבודה'),
-          icon: FluentIcons.add_square_24_regular,
+          icon: OtzariaIcons.window_overlap_24_regular,
         ),
         AppMenuEntry(
           value: widget.onReadingSettingsPressed ?? showReadingSettingsDialog,
@@ -1864,15 +1864,18 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
     return Listener(
       onPointerUp: (event) {
         if (_closePressPosition != null) _closePressPosition = event.position;
-        final pending = _pendingTabSelection;
-        _pendingTabSelection = null;
-        if (pending == null) return;
-        // ה-state שנתפס ב-build עלול להיות מיושן עד השחרור.
-        final bloc = context.read<TabsBloc>();
-        final target = bloc.state.tabs.indexOf(pending);
-        if (target != -1 && target != bloc.state.currentTabIndex) {
-          bloc.add(SetCurrentTab(target));
-        }
+        // הרצועה משלימה בחירה אחרי ה-Listener כשמחוות העכבר זכתה בזירה.
+        scheduleMicrotask(() {
+          final pending = _pendingTabSelection;
+          _pendingTabSelection = null;
+          if (pending == null || !mounted) return;
+          // ה-state שנתפס ב-build עלול להיות מיושן עד השחרור.
+          final bloc = context.read<TabsBloc>();
+          final target = bloc.state.tabs.indexOf(pending);
+          if (target != -1 && target != bloc.state.currentTabIndex) {
+            bloc.add(SetCurrentTab(target));
+          }
+        });
       },
       onPointerCancel: (_) => _pendingTabSelection = null,
       onPointerDown: (PointerDownEvent event) {
@@ -2034,7 +2037,7 @@ class _WorkspaceSwitchButton extends StatelessWidget {
       return AppIconButton(
         size: AppIconButtonSize.small,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        icon: const Icon(FluentIcons.add_square_24_regular),
+        icon: const Icon(OtzariaIcons.window_overlap_24_regular),
         tooltip: name == null
             ? plainTooltip
             : context.settingsText(
@@ -2091,6 +2094,7 @@ class _WorkspaceSwitchButton extends StatelessWidget {
             painter.dispose();
             final button = Theme(
               data: theme.copyWith(
+                // ui-lint: allow UIL-041 — כפתור שם שולחן העבודה צבוע כשאר כפתורי סרגל הכותרת (title-bar-workspace-name)
                 textButtonTheme: TextButtonThemeData(style: style),
                 tooltipTheme: truncated
                     ? theme.tooltipTheme.copyWith(excludeFromSemantics: true)
@@ -2099,7 +2103,7 @@ class _WorkspaceSwitchButton extends StatelessWidget {
               child: BarButton.text(
                 key: const ValueKey('title-bar-workspace-name'),
                 text: name,
-                icon: FluentIcons.add_square_24_regular,
+                icon: OtzariaIcons.window_overlap_24_regular,
                 tooltip: truncated ? '$name\n$plainTooltip' : plainTooltip,
                 maxLines: 1,
                 onPressed: onPressed,

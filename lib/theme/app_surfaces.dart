@@ -202,6 +202,13 @@ class AppSurfaces {
   /// פס בצד תחילת השורה לפסקה שתוקנה מקומית בסשן תיקון של תוסף.
   static Color correctedParagraphMarker(ColorScheme cs) => cs.tertiary;
 
+  /// נקודת "אומת ואושר על ידי אוצריא" ליד תוסף; ירוקה בכל ערכה (DD-33).
+  static Color pluginVerifiedMark(BuildContext context) =>
+      _s(context).verifiedMark;
+
+  /// נקודת "תוכן תורני שנכתב בבינה מלאכותית ולא אומת" ליד תוסף.
+  static Color pluginAiContentMark(ColorScheme cs) => cs.error;
+
   // ── הדגשת חיפוש וסימון בטקסט הספר (DD-17). ב-HTML של השורה הן נכתבות
   // כסימני CSS ([SearchHighlightCss]). גווני הענבר והצהוב קבועים, לא מהזרע.
   // הרקעים שקופים 80%: הבחירה מצוירת מתחת לרקע הספאן וצריכה להיראות (#2198).
@@ -256,6 +263,11 @@ class AppSurfaces {
   /// 8% primary — רמז עדין למקום השחרור מבלי להסתיר את תוכן השורה.
   static Color dragTargetHighlight(ColorScheme cs) =>
       cs.primary.withValues(alpha: 0.08);
+
+  /// רקע תמונת הטקסט הנגרר החוצה (כמו בוורד ובדפדפן): המשטח ב-85%, כדי
+  /// שהטקסט ייקרא מעל כל רקע ועדיין ייראה מה מתחת לסמן.
+  static Color dragPreviewBackground(ColorScheme cs) =>
+      cs.surface.withValues(alpha: 0.85);
 
   /// רקע הקטע שהחיפוש החכם סימן לפי עניין: גוון הדגשת המילים בתוצאות,
   /// שקוף מספיק כדי שלא יתחרה בהתאמה מילולית.

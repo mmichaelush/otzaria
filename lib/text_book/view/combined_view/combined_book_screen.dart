@@ -1,3 +1,4 @@
+import 'package:otzaria/text_book/utils/link_target_report.dart';
 import 'package:otzaria/widgets/navigation/search_result_navigator.dart';
 import 'package:otzaria/core/windowing/app_window_keys.dart';
 import 'package:otzaria/data/book_identity.dart';
@@ -26,6 +27,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/material.dart';
 import 'package:otzaria/text_book/view/reading_viewport/line_scroll_controller.dart';
 import 'package:otzaria/text_book/view/reading_viewport/reading_scrollbar_label.dart';
+import 'package:otzaria/text_book/view/split_book_next_part_button.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
@@ -114,6 +116,7 @@ import 'package:otzaria/text_book/utils/section_search_utils.dart';
 import 'package:otzaria/text_display/text_display_exports.dart';
 import 'package:otzaria/text_book/utils/inline_section_marks_loader.dart';
 import 'package:otzaria/text_book/utils/inline_section_markers.dart';
+import 'package:otzaria/text_book/utils/daf_heading_range.dart';
 import 'package:otzaria/text_book/utils/section_source_links.dart';
 import 'package:otzaria/text_book/view/reader_line/reader_line_item.dart';
 import 'package:otzaria/text_book/view/reader_line/reader_line_render.dart';
@@ -456,7 +459,12 @@ class _CombinedViewState extends State<CombinedView> {
   void _cancelPendingAnchorHover() {
     _anchorHoverTimer?.cancel();
     _anchorHoverGeneration++;
+    _dafHeadingPreview.cancel();
   }
+
+  /// כותרת דף נפתרת לכל העמוד באופן אסינכרוני; רק התשובה האחרונה מוצגת/נפתחת.
+  final _dafHeadingPreview = LatestDafHeadingSource();
+  final _dafHeadingOpen = LatestDafHeadingSource();
 
   /// סמן-האות שחלונית התצוגה שלו פתוחה כעת (שורה + אינדקס בשורה) — מודגש בטקסט
   /// כדי לקשר ויזואלית בין הסמן לחלונית.
@@ -559,6 +567,7 @@ class _CombinedViewState extends State<CombinedView> {
 
   /// פתיחת יעד התצוגה המקדימה: חלונית מתאימה, או ספר עבור Linker.
   Future<void> _openPreviewDestination(Link link, {int? sourceLine}) async {
+    _dafHeadingOpen.cancel();
     LinkPreviewOverlay.dismiss(window: AppWindowKeys.of(context));
     if (!shouldOpenPreviewLinkInBook(link)) {
       if (sourceLine != null) {
@@ -638,6 +647,7 @@ class _CombinedViewState extends State<CombinedView> {
   }
 
   Future<void> _openLinkTarget(Link link) {
+    _dafHeadingOpen.cancel();
     LinkPreviewOverlay.dismiss(window: AppWindowKeys.of(context));
     return openLinkTarget(link, _openTab);
   }
@@ -648,6 +658,7 @@ class _CombinedViewState extends State<CombinedView> {
     Offset globalPosition, {
     required bool hoverMode,
     ({int line, int index})? activeAnchor,
+    Link? reportLink,
   }) {
     final state = _textBookBloc.state;
     final loaded = state is TextBookLoaded ? state : null;
@@ -660,6 +671,16 @@ class _CombinedViewState extends State<CombinedView> {
       removePunctuation: loaded?.commentaryRemovePunctuation,
       maxFontSize: widget.textSize,
       onOpen: () => _openLinkTarget(link),
+      onReportTarget: loaded == null
+          ? null
+          : ContextMenuUtils.linkTargetReportAction(
+              context: context,
+              linkContext: linkTargetReportContextForText(
+                loaded,
+                reportLink ?? link,
+              ),
+              fontSize: widget.textSize,
+            ),
       onDismissed: activeAnchor == null
           ? null
           : () => _setActiveAnchor(null, null),
@@ -682,12 +703,22 @@ class _CombinedViewState extends State<CombinedView> {
     });
     _cancelPendingAnchorHover();
     if (source != null) {
-      _openLinkTarget(source);
+      final heading = sectionHeadingFromUrl(url, widget.data);
+      _dafHeadingOpen.resolve(source, heading, (link) {
+        if (_isCurrentSectionSource(url, heading)) _openLinkTarget(link);
+      });
     } else {
       _openPreviewDestination(anchor!.link, sourceLine: anchor.line);
     }
     return true;
   }
+
+  bool _isCurrentSectionSource(String url, String? heading) =>
+      !_disposed &&
+      mounted &&
+      TickerMode.getValuesNotifier(context).value.enabled &&
+      _sectionSourceFromUrl(url) != null &&
+      sectionHeadingFromUrl(url, widget.data) == heading;
 
   Link? _sectionSourceFromUrl(String url) {
     final state = _textBookBloc.state;
@@ -810,11 +841,23 @@ class _CombinedViewState extends State<CombinedView> {
       return;
     }
 
+    final source = _sectionSourceFromUrl(url);
+    if (source != null) {
+      final heading = sectionHeadingFromUrl(url, widget.data);
+      _dafHeadingPreview.resolve(source, heading, (link) {
+        if (_isCurrentSectionSource(url, heading)) {
+          _showLinkPreview(
+            link,
+            globalPosition,
+            hoverMode: hoverMode,
+            reportLink: source,
+          );
+        }
+      });
+      return;
+    }
     final anchor = _anchorLinkFromUrl(url);
-    final link =
-        _sectionSourceFromUrl(url) ??
-        anchor?.link ??
-        inlineLinkFromPreviewUrl(url);
+    final link = anchor?.link ?? inlineLinkFromPreviewUrl(url);
     if (link == null) return;
     _showLinkPreview(
       link,
@@ -1174,6 +1217,7 @@ class _CombinedViewState extends State<CombinedView> {
     _cancelCommentaryReveal();
     _lastLinkSelectionRequestId = 0;
     _cancelPendingAnchorHover();
+    _dafHeadingOpen.cancel();
     LinkPreviewOverlay.dismiss(window: AppWindowKeys.of(context));
     _activeAnchorLine = null;
     _activeAnchorIndex = null;
@@ -1555,6 +1599,7 @@ class _CombinedViewState extends State<CombinedView> {
     String? selectedText,
     Offset tapPosition, {
     TextRange? lineRange,
+    RenderObject? reportRoot,
   }) {
     // מצב תצוגה מקדימה — תפריט מינימלי
     if (widget.isPreviewMode || _hasLocalCorrections) {
@@ -1803,6 +1848,14 @@ class _CombinedViewState extends State<CombinedView> {
     }
 
     final sourceText = source.text;
+    final reportSelection = reportRoot == null || selectedText == null
+        ? null
+        : liveRenderedLineSelection(
+            root: reportRoot,
+            globalPosition: tapPosition,
+            selectedText: selectedText,
+            lineRange: lineRange,
+          );
     final menuSelection = ReaderMenuSelection(
       sourceText,
       sourceLines: widget.data,
@@ -1896,8 +1949,17 @@ class _CombinedViewState extends State<CombinedView> {
           addTextSectionBookmark(context, state, paragraphIndex),
       onReportError: state.book.isOfficialLibraryBook
           ? () => _openErrorReportDialog(
-              selectedText ?? '',
-              fallbackLineIndex: paragraphIndex,
+              sourceText ?? '',
+              lineIndex: paragraphIndex,
+              renderedSelection: reportSelection == null
+                  ? null
+                  : (
+                      selection: reportSelection,
+                      settings: _selectionRenderSettings(
+                        state,
+                        context.read<SettingsBloc>().state,
+                      ),
+                    ),
             )
           : null,
       copyParagraph: (
@@ -1972,21 +2034,23 @@ class _CombinedViewState extends State<CombinedView> {
   }
 
   /// פתיחת דיאלוג דיווח על טעות בספר
-  void _openErrorReportDialog(String selectedText, {int? fallbackLineIndex}) {
+  void _openErrorReportDialog(
+    String selectedText, {
+    required int lineIndex,
+    required ({RenderedLineSelection selection, RenderSettings settings})?
+    renderedSelection,
+  }) {
     final state = context.read<TextBookBloc>().state;
     if (state is! TextBookLoaded) return;
 
     ErrorReportHelper.showErrorReportDialog(
       context: context,
-      selectedText: SourceSelection.resolve(
-        _sourceSelection,
-        selectedText,
-        null,
-      ).text,
+      selectedText: selectedText,
       state: state,
       fontSize: widget.textSize,
       bookTitle: widget.tab.book.title,
-      savedSelectedIndex: fallbackLineIndex ?? _savedSelectedIndex.value,
+      savedSelectedIndex: lineIndex,
+      renderedSelection: renderedSelection,
     );
   }
 
@@ -3102,7 +3166,12 @@ class _CombinedViewState extends State<CombinedView> {
         if (notification.depth == 0) _cancelCommentaryReveal();
         return false;
       },
-      child: widget.tab.lines.trackUserScroll(child),
+      child: SplitBookNextPartButton(
+        tab: widget.tab,
+        content: widget.data,
+        enabled: !widget.isPreviewMode,
+        child: widget.tab.lines.trackUserScroll(child),
+      ),
     ),
   );
 
@@ -3494,6 +3563,8 @@ class _CombinedViewState extends State<CombinedView> {
                             _savedSelectedText.value,
                             tapPos,
                             lineRange: hit?.lineRange,
+                            reportRoot:
+                                hit?.root ?? itemContext.findRenderObject(),
                           ),
                         ];
                       },

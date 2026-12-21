@@ -250,6 +250,8 @@ which floods starve) and writes `=== App hang` / `=== App hang recovered`; Dart 
 under the crash-report setting (`lib/app_report/services/app_hang_report.dart`).
 `native_exception_log.cpp` records only the UI thread’s exception code, address and time in a fixed buffer.
 The hang report includes the metadata when the captured stack contains that address.
+`WebView call:` (from the fork export `OtzariaInAppWebViewCurrentCall`) names the inappwebview plugin call in flight; by itself it does not prove the hang is inside WebView2.
+The shared module-PDB lines add `WebView2 runtime:` whenever WebView2 is on a stack, so it also appears in `Native crash` and startup records.
 A `Native crash` record for `0xc0000006` (EXCEPTION_IN_PAGE_ERROR) adds `In-page error:` with the NTSTATUS of the failed page read, and `Mapped file:` with the file's device path.
 A device, network, or cloud-file status points to the affected I/O layer. 0xc000009a (STATUS_INSUFFICIENT_RESOURCES) indicates an allocation or resource failure. Use the status, mapped path, and crash context together to investigate the cause.
 
@@ -392,6 +394,7 @@ A widget that only fits one feature's content or geometry may stay in `lib/<feat
 - Run `dart tool/ui_lint_cli.dart` for the report. After you fix existing debt, run `dart tool/ui_lint_cli.dart --update-baseline` so the fixed entries leave `tool/ui_lint/baseline.json`.
 - Never add your own violations to the baseline to pass the test. Fix them, or justify them as exceptions (below). Growth in the baseline (`--allow-growth`) needs the `ui-baseline` label from a maintainer (`ui_baseline_guard.yml`).
 - A changed golden PNG needs the `goldens-approved` label (`goldens_guard.yml`), and the reviewer checks the GitHub image diff. The threshold stays 0.05% (DD-22).
+- With `run-ci`, a pull request that touches UI paths gets a sticky comment when golden images change against its base (`ui_before_after.yml` renders them on Windows, `ui_before_after_comment.yml` posts the comment; the images are in the `ui-before-after-images-<attempt>` artifact). It covers only components that have a golden.
 
 ### Processes
 - **Adding a token.** Use an existing role or scale value first (`DESIGN_SYSTEM.md` §8.1). A value off the scale rounds up. A theme-dependent surface or state goes into `AppSurfaceColors` (`lib/theme/app_surface_colors.dart`) and is read through `AppSurfaces`; a state colour derived directly from a `ColorScheme` role can be an `AppSurfaces` function. Either way, with a one-line comment, in the same PR that uses it. A new scale value or semantic colour needs a DD in `DESIGN_DECISIONS.md` approved by a maintainer, plus `test/theme/` contrast coverage for all seeds.

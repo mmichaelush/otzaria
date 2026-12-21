@@ -6,14 +6,17 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:otzaria/library_update/mirror/library_mirror.dart';
 import 'package:otzaria/semantic_search/models/semantic_model_catalog.dart';
 import 'package:otzaria/semantic_search/models/semantic_model_identity.dart';
 import 'package:otzaria/semantic_search/models/semantic_paths.dart';
 import 'package:otzaria/semantic_search/models/semantic_update_frequency.dart';
 import 'package:otzaria/semantic_search/models/semantic_engine_models.dart';
 import 'package:otzaria/semantic_search/models/semantic_failure.dart';
+import 'package:otzaria/semantic_search/models/semantic_vectors_release.dart';
 import 'package:otzaria/semantic_search/repository/semantic_catalog_store.dart';
 import 'package:otzaria/semantic_search/repository/semantic_data_ownership.dart';
+import 'package:otzaria/semantic_search/repository/semantic_mirror_source.dart';
 import 'package:otzaria/semantic_search/repository/semantic_search_repository.dart';
 import 'package:otzaria/settings/dialogs/change_location_dialog.dart';
 import 'package:otzaria/utils/file/disk_free_space.dart';
@@ -395,6 +398,91 @@ void main() {
     catalogClient: catalog,
   );
 
+  test(
+    'עדכון מהכונן: סט ישן מותקן וקטלוג מעדיף מודל אחר: כונן חדש אינו מוצע',
+    () async {
+      installModelFiles(root);
+      final backend = FakeBackend()..vectors = SemanticVectorsSummary.absent;
+      final settings = FakeSettingsStore()..dataEnabled = true;
+      final newer = SemanticVectorsRelease(
+        libraryTag: 'v31-20260930165019',
+        releaseTag: 'vectors-qa491-v31-20260930165019',
+        toLibraryVersion: 31,
+        kind: 'base',
+        manifestJson: '{"kind":"base"}',
+        publishedManifestSha256: 'ab' * 32,
+        files: const [],
+        segmentUncompressedSize: 10,
+      );
+      final locator = FakeLocator(newer);
+      final repo = repository(
+        backend,
+        settings,
+        CatalogClient(),
+        locator,
+        FakeDownloads(),
+        libraryVersion: () async => 31,
+      );
+      // הקטלוג נטען כשעוד אין סט, ואחר כך מותקן סט של המודל הישן.
+      await repo.refresh();
+      backend.vectors = installedV30;
+      final source = SemanticMirrorSource(
+        mirror: LibraryMirror.parse(root.path, {
+          'formatVersion': 1,
+          'repositories': <String, Object?>{},
+          'files': <String, Object?>{},
+        }),
+        locator: locator,
+        download: FakeDownloads().call,
+      );
+
+      expect(await repo.mirrorVectorsOffer(source), isNull);
+      expect(locator.lookups, isEmpty);
+    },
+  );
+
+  test('עדכון מהכונן: סט של קטלוג שכבר אינו ממליץ עליו אינו מוצע', () async {
+    installModelFiles(root);
+    final entry = SemanticModelCatalog.parse(catalogue()).preferred!;
+    final installed = SemanticVectorsSummary(
+      present: true,
+      modelFamilyId: entry.identity.familyId,
+      libraryVersion: 30,
+      libraryReleaseTag: 'v30-20260930165019',
+      identityDigest: '22' * 32,
+      segments: installedV30.segments,
+    );
+    final locator = FakeLocator(
+      releaseV30(family: entry.family, identityDigest: '22' * 32),
+    );
+    final settings = FakeSettingsStore()..dataEnabled = true;
+    final source = CatalogClient();
+    SemanticSearchRepository make() => repository(
+      FakeBackend()..vectors = installed,
+      settings,
+      source,
+      locator,
+      FakeDownloads(),
+      libraryVersion: () async => 31,
+    );
+    await make().refresh();
+    source.value = catalogue(revision: 2, empty: true);
+    final repo = make();
+    await repo.refresh();
+    final mirror = SemanticMirrorSource(
+      mirror: LibraryMirror.parse(root.path, {
+        'formatVersion': 1,
+        'repositories': <String, Object?>{},
+        'files': <String, Object?>{},
+      }),
+      locator: locator,
+      download: FakeDownloads().call,
+    );
+
+    expect(await repo.mirrorVectorsOffer(mirror), isNull);
+    expect(locator.lookups, isEmpty);
+  });
+
   test('replacement keeps old search until commit, then reopens from cached profile', () async {
     installModelFiles(root);
     final entry = SemanticModelCatalog.parse(catalogue()).preferred!;
@@ -719,19 +807,30 @@ void main() {
     },
   );
 
-  test('offline and disabled refresh never fetch a catalogue', () async {
-    final source = CatalogClient();
-    final settings = FakeSettingsStore()..isOfflineMode = true;
-    final repo = repository(
-      FakeBackend(),
-      settings,
-      source,
-      FakeLocator(),
-      FakeDownloads(),
-    );
-    await repo.refresh();
-    expect(source.calls, 0);
-  });
+  test(
+    'an explicit download while offline never requests a catalogue',
+    () async {
+      installModelFiles(root);
+      final client = CatalogClient();
+      final locator = FakeLocator();
+      final downloads = FakeDownloads();
+      final repo = repository(
+        FakeBackend(),
+        FakeSettingsStore()
+          ..dataEnabled = true
+          ..isOfflineMode = true,
+        client,
+        locator,
+        downloads,
+      );
+
+      await repo.enableAndDownload();
+
+      expect(client.calls, 0);
+      expect(locator.lookups, isEmpty);
+      expect(downloads.urls, isEmpty);
+    },
+  );
 
   test(
     'metadata changes notify the UI even if no vectors were installed',

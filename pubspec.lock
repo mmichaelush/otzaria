@@ -527,8 +527,8 @@ packages:
     dependency: "direct main"
     description:
       path: flutter_inappwebview
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
-      resolved-ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
+      resolved-ref: 003e12add002f63d366134ac9df8d931846dc6e3
       url: "https://github.com/Otzaria/flutter_inappwebview"
     source: git
     version: "6.2.0-beta.3"
@@ -536,8 +536,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: flutter_inappwebview_android
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
-      resolved-ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
+      resolved-ref: 003e12add002f63d366134ac9df8d931846dc6e3
       url: "https://github.com/Otzaria/flutter_inappwebview"
     source: git
     version: "1.2.0-beta.3"
@@ -553,8 +553,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: flutter_inappwebview_ios
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
-      resolved-ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
+      resolved-ref: 003e12add002f63d366134ac9df8d931846dc6e3
       url: "https://github.com/Otzaria/flutter_inappwebview"
     source: git
     version: "1.2.0-beta.3"
@@ -562,8 +562,8 @@ packages:
     dependency: "direct main"
     description:
       path: flutter_inappwebview_linux
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
-      resolved-ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
+      resolved-ref: 003e12add002f63d366134ac9df8d931846dc6e3
       url: "https://github.com/Otzaria/flutter_inappwebview"
     source: git
     version: "0.1.0-beta.1"
@@ -571,8 +571,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: flutter_inappwebview_macos
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
-      resolved-ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
+      resolved-ref: 003e12add002f63d366134ac9df8d931846dc6e3
       url: "https://github.com/Otzaria/flutter_inappwebview"
     source: git
     version: "1.2.0-beta.3"
@@ -580,8 +580,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: flutter_inappwebview_platform_interface
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
-      resolved-ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
+      resolved-ref: 003e12add002f63d366134ac9df8d931846dc6e3
       url: "https://github.com/Otzaria/flutter_inappwebview"
     source: git
     version: "1.4.0-beta.3"
@@ -589,8 +589,8 @@ packages:
     dependency: transitive
     description:
       path: flutter_inappwebview_web
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
-      resolved-ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
+      resolved-ref: 003e12add002f63d366134ac9df8d931846dc6e3
       url: "https://github.com/Otzaria/flutter_inappwebview"
     source: git
     version: "1.2.0-beta.3"
@@ -598,8 +598,8 @@ packages:
     dependency: "direct main"
     description:
       path: flutter_inappwebview_windows
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
-      resolved-ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
+      resolved-ref: 003e12add002f63d366134ac9df8d931846dc6e3
       url: "https://github.com/Otzaria/flutter_inappwebview"
     source: git
     version: "0.7.0-beta.3"
@@ -1111,10 +1111,10 @@ packages:
     dependency: transitive
     description:
       name: material_ui
-      sha256: "222670e8b0340f8dd873b21e7a5fcc7fd1872402faa3b21848cd6d96366a3c88"
+      sha256: "78e38fa3f51c5210da9f4880a5ced6104286d03bec9852bc36339f204e80c626"
       url: "https://pub.dev"
     source: hosted
-    version: "1.12.0"
+    version: "1.14.0"
   meta:
     dependency: "direct main"
     description:
@@ -1223,11 +1223,11 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "252787989c3aa68684a4997af34c8c8c1d0ff7a3"
-      resolved-ref: "252787989c3aa68684a4997af34c8c8c1d0ff7a3"
+      ref: "75f597e1969a04eec9cef8df917fa426af6d8c73"
+      resolved-ref: "75f597e1969a04eec9cef8df917fa426af6d8c73"
       url: "https://github.com/Otzaria/otzaria_icons"
     source: git
-    version: "0.8.0"
+    version: "0.9.0"
   otzaria_mekorot:
     dependency: "direct main"
     description:
@@ -1248,10 +1248,10 @@ packages:
     dependency: "direct main"
     description:
       name: otzaria_search_engine
-      sha256: aa2f7a051568a0fadcebe6eaafdc6bfeb957f9c74b5a351a4307b83863e7a56e
+      sha256: fea604e6d0af84e0f134ef7f52c082869b7a4d3fb95ab2eac34d94a89672393d
       url: "https://pub.dev"
     source: hosted
-    version: "7.6.1"
+    version: "7.6.2"
   package_config:
     dependency: transitive
     description:
@@ -1456,12 +1456,11 @@ packages:
   printing:
     dependency: "direct main"
     description:
-      path: printing
-      ref: "9e813a5be3b063e90a7870299d91b990e998e06e"
-      resolved-ref: "9e813a5be3b063e90a7870299d91b990e998e06e"
-      url: "https://github.com/Otzaria/dart_pdf"
-    source: git
-    version: "5.15.2"
+      name: printing
+      sha256: a9be3bc01583678c41d7fdae3e2158fa8c30cad18eff497cf2615e71b55c262b
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.0.0"
   process:
     dependency: transitive
     description:
@@ -1643,8 +1642,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "1ad7567a3ca2a30e0c7b7d1ee0f68c7337389d5c"
-      resolved-ref: "1ad7567a3ca2a30e0c7b7d1ee0f68c7337389d5c"
+      ref: "3038d567d9e7f22b111e1a1586edb7ca59330bab"
+      resolved-ref: "3038d567d9e7f22b111e1a1586edb7ca59330bab"
       url: "https://github.com/Otzaria/otzaria_library_updater"
     source: git
     version: "0.10.0"
@@ -1953,10 +1952,10 @@ packages:
     dependency: "direct main"
     description:
       name: tzurat_hadaf
-      sha256: "5962522c32f4e7d076eb94e22b6b097184bb5e3ecfebe073d80f86e4ab4ad159"
+      sha256: "468350e9d83b15eac5c082de2f26f49e52affc477558cb404973651a1a7aea10"
       url: "https://pub.dev"
     source: hosted
-    version: "0.11.0"
+    version: "0.12.1"
   url_launcher:
     dependency: "direct main"
     description:

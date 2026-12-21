@@ -68,13 +68,13 @@ dependencies:
   otzaria_icons:
     git:
       url: https://github.com/Otzaria/otzaria_icons
-      ref: 252787989c3aa68684a4997af34c8c8c1d0ff7a3
+      ref: 75f597e1969a04eec9cef8df917fa426af6d8c73
   file_picker_darwin: ^2.5.2
   file_picker: ^13.6.3
   # FilePickerWindowsOptions: בעלים מפורש לדיאלוג (חלון Dart ולא החלון שבחזית).
   windows_file_picker: ^2.2.0
   provider: ^6.1.5+1
-  printing: ^5.15.1
+  printing: ^6.0.0
   pdf: ^3.13.1
   # OpenType shaping, so nikud and te'amim reach a PDF as vector text
   # rather than as an image of text.
@@ -118,16 +118,16 @@ dependencies:
   collection: ^1.19.1
   # ה-runtime של גשר Rust חייב להתאים ל-ABI של מנוע החיפוש.
   flutter_rust_bridge: "2.13.0"
-  otzaria_search_engine: 7.6.1
+  otzaria_search_engine: 7.6.2
   # חוזה הדיווחים מול השרת, משותף עם "עדכוני אוצריא" (Dart טהור).
   otzaria_report_contract:
     path: packages/otzaria_report_contract
   # Database-backed page view (lib/tzurat_hadaf).
-  tzurat_hadaf: ^0.11.0
+  tzurat_hadaf: ^0.12.1
   seforim_library_updater:
     git:
       url: https://github.com/Otzaria/otzaria_library_updater
-      ref: 1ad7567a3ca2a30e0c7b7d1ee0f68c7337389d5c
+      ref: 3038d567d9e7f22b111e1a1586edb7ca59330bab
   # הפורק מסנן הודעות חלון לפי HWND, כדי שמצב החלון הראשי לא יחול על חלונות
   # נוספים, ומקבע את קצוות שינוי הגודל לפי המסך תחת RTL (#3187).
   # תיקוני כפתורי הכותרת (ציור, ריחוף, נגישות ומטמון אייקונים) נשארים על 0.5.2.
@@ -166,7 +166,7 @@ dependencies:
   flutter_inappwebview:
     git:
       url: https://github.com/Otzaria/flutter_inappwebview
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
       path: flutter_inappwebview
   # נדרש ישירות עבור WindowsFileDropManager (גרירת קבצים אל החלון).
   flutter_inappwebview_windows: any
@@ -214,13 +214,8 @@ dependency_overrides:
       url: https://github.com/Otzaria/flutter_local_notifications
       ref: f69910644911445471d584fd8692326ea5c188b6
       path: flutter_local_notifications_windows
-  # TODO: לחזור ל-pub.dev (printing, pdf) אחרי מיזוג ושחרור DavBfr/dart_pdf#1984-#1988,
-  # #1993-#1996, #2005, #2008-#2027, #2044. קומיט בענף otzaria/integration-upstream-tests.
-  printing:
-    git:
-      url: https://github.com/Otzaria/dart_pdf
-      ref: 9e813a5be3b063e90a7870299d91b990e998e06e
-      path: printing
+  # TODO: לחזור ל-pub.dev כש-drawTextSpans יאפס את מיקום הכתיבה בין קטעים באותו X.
+  # התיקון בקומיט המוצמד חסר ב-pdf 3.14.0 (DavBfr/dart_pdf#2069).
   pdf:
     git:
       url: https://github.com/Otzaria/dart_pdf
@@ -273,33 +268,33 @@ dependency_overrides:
   flutter_inappwebview_windows:
     git:
       url: https://github.com/Otzaria/flutter_inappwebview
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
       path: flutter_inappwebview_windows
   flutter_inappwebview_platform_interface:
     git:
       url: https://github.com/Otzaria/flutter_inappwebview
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
       path: flutter_inappwebview_platform_interface
   flutter_inappwebview_ios:
     git:
       url: https://github.com/Otzaria/flutter_inappwebview
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
       path: flutter_inappwebview_ios
   flutter_inappwebview_macos:
     git:
       url: https://github.com/Otzaria/flutter_inappwebview
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
       path: flutter_inappwebview_macos
   flutter_inappwebview_linux:
     git:
       url: https://github.com/Otzaria/flutter_inappwebview
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
       path: flutter_inappwebview_linux
   # הגרסה שב-pub.dev קוראת ל-setStatusBarColor שהוצא משימוש ב-Android 15.
   flutter_inappwebview_android:
     git:
       url: https://github.com/Otzaria/flutter_inappwebview
-      ref: c5aa84dee732e50c43f63c4f4e74346e0f1eae22
+      ref: 003e12add002f63d366134ac9df8d931846dc6e3
       path: flutter_inappwebview_android
 
   # TODO: לחזור ל-pub.dev עם file_picker 14 (שגיאות Darwin/Linux: vicajilau/flutter_file_picker#2299, #2301).

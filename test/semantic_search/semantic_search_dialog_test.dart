@@ -1061,8 +1061,9 @@ void main() {
     expect(tab.runOnFirstShow, isTrue);
   });
 
-  // אחרי השליחה שלמעלה הסשן "זוכר" את המצב הסמנטי.
   testWidgets('בלי מצב מבוקש — נפתח במצב הסמנטי שנזכר', (tester) async {
+    SearchDefaults.rememberSessionSemantic(true);
+    addTearDown(() => SearchDefaults.rememberSessionSemantic(false));
     await pumpDialog(
       tester,
       _availability(SemanticAvailabilityPhase.ready),
@@ -1072,6 +1073,8 @@ void main() {
   });
 
   testWidgets('מצב מבוקש במפורש גובר על זיכרון הסשן', (tester) async {
+    SearchDefaults.rememberSessionSemantic(true);
+    addTearDown(() => SearchDefaults.rememberSessionSemantic(false));
     await pumpDialog(tester, _availability(SemanticAvailabilityPhase.ready));
     expect(_queryField, findsNothing);
   });
@@ -1079,6 +1082,9 @@ void main() {
   testWidgets('טאב זמני מבחוץ (איתור/ספרייה) נסגר אחרי שליחה סמנטית', (
     tester,
   ) async {
+    // הטאב מבחוץ גובר על זיכרון הסשן — ולכן הדיאלוג נפתח לא סמנטי.
+    SearchDefaults.rememberSessionSemantic(true);
+    addTearDown(() => SearchDefaults.rememberSessionSemantic(false));
     final existing = SearchingTab('חיפוש', 'צדקה');
     final harness = await pumpDialog(
       tester,

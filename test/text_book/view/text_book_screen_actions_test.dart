@@ -236,8 +236,69 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('צומת המיקוד של הגדרות הטורים נשמר כשקדימה מופיע ונעלם', (
+    tester,
+  ) async {
+    final book = TextBook(title: 'ביצה');
+    final bloc = _TestTextBookBloc(
+      _loadedState(book).copyWith(showPageShapeView: true),
+    );
+    final tab = TextBookTab(book: book, index: 0, blocOverride: bloc);
+    final tabsBloc = _TestTabsBloc(TabsState(tabs: [tab], currentTabIndex: 0));
+    final settingsBloc = _TestSettingsBloc(SettingsState.initial());
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await bloc.close();
+      await tabsBloc.close();
+      await settingsBloc.close();
+      tab.dispose();
+    });
+    await _setSurfaceSize(tester, const Size(1200, 800));
+    await _pumpTextBookScreen(
+      tester,
+      tab: tab,
+      textBookBloc: bloc,
+      tabsBloc: tabsBloc,
+      settingsBloc: settingsBloc,
+      focusRepository: focusRepository,
+      shamorZachorDataProvider: shamorZachorDataProvider,
+      shamorZachorProgressProvider: shamorZachorProgressProvider,
+      bookmarkBloc: bookmarkBloc,
+      personalNotesBloc: personalNotesBloc,
+      tourCubit: tourCubit,
+      isInCombinedView: true,
+      textDirection: TextDirection.rtl,
+      withPaneDragHandle: true,
+      textScaler: TextScaler.linear(1.3),
+    );
+    await tester.pumpAndSettle();
+    final settings = find.byTooltip('הגדרות תצוגת טורים').hitTestable();
+    final icon = find.descendant(of: settings, matching: find.byType(Icon));
+    final node = Focus.of(tester.element(icon));
+    node.requestFocus();
+    await tester.pump();
+    expect(node.hasPrimaryFocus, isTrue);
+    tab.lines.restoreHistory({
+      'back': [],
+      'forward': [const ReadingAnchor(line: 2).toJson()],
+    });
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('reader-forward-location')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(Focus.of(tester.element(icon)), same(node));
+    expect(node.canRequestFocus, isTrue);
+    tab.lines.restoreHistory({'back': [], 'forward': []});
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(icon)), same(node));
+    expect(node.canRequestFocus, isTrue);
+  });
+
   for (final (size, seed, brightness) in [
+    (const Size(210, 800), AppSeedColors.defaultLight, Brightness.light),
     (const Size(300, 800), AppSeedColors.defaultLight, Brightness.light),
+    (const Size(320, 800), AppSeedColors.defaultLight, Brightness.light),
     (const Size(360, 800), AppSeedColors.defaultLight, Brightness.dark),
     (const Size(1200, 800), AppSeedColors.white, Brightness.light),
   ]) {
@@ -288,16 +349,29 @@ void main() {
       final toolbarForward = find.byKey(
         const ValueKey('reader-forward-location'),
       );
-      if (size.width <= 360) {
-        expect(toolbarForward, findsNothing);
-        await tester.tap(find.byTooltip('עוד פעולות'));
+      // #7665: "קדימה" צמוד ל"חזרה" בצד ההתחלה, ולא בין פעולות הסיום — גם
+      // בחלונית צרה, שבה פעולות הסיום עוברות ל"עוד".
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('responsive_actions')),
+          matching: toolbarForward,
+        ),
+        findsNothing,
+      );
+      // אין מקום ליד "חזרה" (חלונית צרה מאוד): "קדימה" ב"עוד", כמו קודם.
+      if (toolbarForward.hitTestable().evaluate().isEmpty) {
+        await tester.tap(find.byTooltip('עוד פעולות').hitTestable().first);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('מעבר קדימה'));
-        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('מעבר קדימה').last);
       } else {
-        await tester.tap(toolbarForward);
-        await tester.pumpAndSettle();
+        final back = tester.getRect(
+          find.byKey(const ValueKey('reader-back-location')),
+        );
+        final forward = tester.getRect(toolbarForward);
+        expect(back.left - forward.right, inInclusiveRange(0, 12));
+        await tester.tap(toolbarForward.hitTestable());
       }
+      await tester.pumpAndSettle();
       expect(tab.lines.captureAnchor()?.line, 60);
       expect(tab.lines.history.value.forward, isNull);
       expect(tester.takeException(), isNull);
@@ -1692,6 +1766,10 @@ void main() {
         bloc.receivedEvents.clear();
         await tester.tap(find.text('מפרשים מתחת'));
         await tester.pumpAndSettle();
+        expect(
+          bloc.receivedEvents.whereType<ToggleSplitView>().single,
+          const ToggleSplitView(false),
+        );
         expect(bloc.receivedEvents.whereType<ToggleFixedPageView>(), isEmpty);
         expect(bloc.receivedEvents.whereType<TogglePageShapeView>(), isEmpty);
 
@@ -2141,56 +2219,6 @@ void main() {
       },
     );
 
-    testWidgets('במצב רגיל אין שורת ניווט בתפריט ה-overflow', (tester) async {
-      final book = TextBook(title: 'ספר בדיקה');
-      final bloc = _TestTextBookBloc(_loadedState(book));
-      final tab = TextBookTab(
-        book: book,
-        index: 0,
-        blocOverride: bloc,
-      );
-      final tabsBloc = _TestTabsBloc(
-        TabsState(tabs: [tab], currentTabIndex: 0),
-      );
-      final settingsBloc = _TestSettingsBloc(SettingsState.initial());
-
-      addTearDown(() async {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        await bloc.close();
-        await tabsBloc.close();
-        await settingsBloc.close();
-        tab.dispose();
-      });
-
-      await _setSurfaceSize(tester, const Size(1600, 900));
-      await _pumpTextBookScreen(
-        tester,
-        tab: tab,
-        textBookBloc: bloc,
-        tabsBloc: tabsBloc,
-        settingsBloc: settingsBloc,
-        focusRepository: focusRepository,
-        shamorZachorDataProvider: shamorZachorDataProvider,
-        shamorZachorProgressProvider: shamorZachorProgressProvider,
-        bookmarkBloc: bookmarkBloc,
-        personalNotesBloc: personalNotesBloc,
-        tourCubit: tourCubit,
-        isInCombinedView: false,
-      );
-
-      await tester.tap(find.byIcon(FluentIcons.more_vertical_24_regular));
-      await tester.pumpAndSettle();
-
-      // הניווט במרכז הסרגל — הכפתור היחיד לכל כיוון הוא זה שבסרגל
-      expect(find.byTooltip('הקטע הבא'), findsOneWidget);
-      expect(find.byTooltip('הדף/פרק הבא'), findsOneWidget);
-      expect(
-        tester.getCenter(find.byTooltip('הקטע הבא')).dy,
-        lessThan(tester.getCenter(find.text('סימניות בספר זה')).dy),
-      );
-    });
-
     testWidgets('במצב רגיל כפתורי הניווט גלויים ישירות במרכז הסרגל', (
       tester,
     ) async {
@@ -2236,6 +2264,16 @@ void main() {
       expect(find.byTooltip('הקטע הקודם'), findsOneWidget);
       expect(find.byTooltip('הקטע הבא'), findsOneWidget);
       expect(find.byTooltip('הדף/פרק הבא'), findsOneWidget);
+
+      // אין שורת ניווט בתפריט ה-overflow — הכפתור היחיד לכל כיוון הוא זה שבסרגל
+      await tester.tap(find.byIcon(FluentIcons.more_vertical_24_regular));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('הקטע הבא'), findsOneWidget);
+      expect(find.byTooltip('הדף/פרק הבא'), findsOneWidget);
+      expect(
+        tester.getCenter(find.byTooltip('הקטע הבא')).dy,
+        lessThan(tester.getCenter(find.text('סימניות בספר זה')).dy),
+      );
     });
 
     testWidgets(

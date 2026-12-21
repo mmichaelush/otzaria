@@ -1075,9 +1075,16 @@ class FindRefRepository {
       final flat = await _getAltTocFlatCache();
       final matches = altTocFlatMatchChapter(queryTokens, (tokens) {
         final dafCitation = parseDafCitationFromDafToken(tokens);
+        final volumeDaf = parseVolumeDafCitation(tokens, dafCitation);
         final citesChapter = !identical(tokens, queryTokens);
         return altTocFlatMatchesAll((variants) {
           final hostTitleWords = <String, Set<String>>{};
+          final hostTitleTokens = <String, List<String>>{};
+          List<String> tokensOfTitle(String title) =>
+              hostTitleTokens.putIfAbsent(
+                title,
+                () => _tokenize(_normalizeForMatch(title)),
+              );
           return [
             for (final entry in flat)
               if ((!citesChapter || entry.chapter != null) &&
@@ -1089,16 +1096,20 @@ class FindRefRepository {
                         : entry.refTokens,
                     tokens,
                     dafCitation: dafCitation,
+                    volumeDaf: volumeDaf,
                     hostTitleWords: maxRefTokens != null
                         ? const {}
                         : hostTitleWords.putIfAbsent(
                             entry.bookTitle,
                             () => altTocHostTitleWords(
                               tokens,
-                              _tokenize(_normalizeForMatch(entry.bookTitle)),
+                              tokensOfTitle(entry.bookTitle),
                               variants: variants,
                             ),
                           ),
+                    hostTitleTokens: volumeDaf != null && maxRefTokens == null
+                        ? tokensOfTitle(entry.bookTitle)
+                        : const [],
                     variants: variants,
                   ))
                 entry,
@@ -2635,6 +2646,7 @@ class FindRefRepository {
     bool matchesAll(List<String> query, List<String> refTokens) => query.every(
       (token) =>
           hebrewTokenAlternatives(token).any(refTokens.contains) ||
+          matchesOtherVolumeWord(token, refTokens) ||
           (!hasLiteralTocMatch && matchesOtherStructureWord(token, refTokens)),
     );
     for (final entry in toc.altToc) {
@@ -4454,6 +4466,7 @@ class FindRefRepository {
           ({bool exactMatch, bool startsWithMatch, List<bool> titleWordMatches})
         >{};
     final hostTitleWords = <String, Set<String>>{};
+    final wholeTitleWords = <String, int>{};
     final decorated = List<FindRefRankKey<DbReferenceResult>>.generate(
       results.length,
       (i) {
@@ -4531,6 +4544,10 @@ class FindRefRepository {
                 () => _spellsQuotedWords(r, quotedWords),
               ),
           titleWordMatches: title.match.titleWordMatches,
+          wholeTitleWords: wholeTitleWords.putIfAbsent(
+            r.title,
+            () => query.wholeTitleWords(title.normTitle),
+          ),
           citationMatch:
               isMishnahSourceLine ||
               findRefCitationMatch(query.isDafCitation, r.reference),

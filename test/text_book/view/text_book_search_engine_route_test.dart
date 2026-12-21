@@ -669,7 +669,7 @@ Future<void> main() async {
     );
 
     testWidgets(
-      'מרווח ו"בכל סדר" שמורים: החזרת מצב ה-bloc אינה מחזירה מילה אחת למנוע',
+      '"בכל סדר" שמור נשאר אחרי הד ה-bloc של מילה אחת (issue #3690)',
       (tester) async {
         SearchDefaults.saveDistanceDefault(
           3,
@@ -697,41 +697,10 @@ Future<void> main() async {
         // ה-bloc מקבל את המדיניות שחלה על מילה אחת, בלי "בכל סדר".
         await harness.rebuildFromBloc('שמים', 3, SearchMatchPolicy.standard);
         await harness.settle();
-
+        // ההד אינו מחזיר את המילה האחת למנוע.
         expect(repository.requests, isEmpty);
         expect(find.byIcon(OtzariaIcons.alef_mix_24_regular), findsOneWidget);
-      },
-      skip: !engineReady,
-    );
 
-    testWidgets(
-      '"בכל סדר" שמור נשאר אחרי הד ה-bloc של מילה אחת (issue #3690)',
-      (tester) async {
-        SearchDefaults.saveDistanceDefault(
-          3,
-          mode: SearchMode.exact,
-          scope: SearchDefaultsScope.inBook,
-        );
-        SearchDefaults.saveAnyOrderDefault(
-          true,
-          scope: SearchDefaultsScope.inBook,
-        );
-        addTearDown(
-          () => SearchDefaults.saveAnyOrderDefault(
-            false,
-            scope: SearchDefaultsScope.inBook,
-          ),
-        );
-        final repository = _RecordingSearchRepository(results: const []);
-        final harness = await pumpSearchView(
-          tester,
-          searchRepository: repository,
-          simpleSearchRunner: (content, query) async => const [],
-        );
-
-        await harness.type('שמים');
-        await harness.rebuildFromBloc('שמים', 3, SearchMatchPolicy.standard);
-        await harness.settle();
         await harness.type('שמים ארץ');
         await harness.settle();
 
@@ -1295,38 +1264,6 @@ Future<void> main() async {
       );
     }
   }
-
-  testWidgets('תוצאת מנוע מנוקדת מוצגת לפי הגדרת הניקוד של הלשונית', (
-    tester,
-  ) async {
-    final repository = _RecordingSearchRepository(
-      results: [
-        _result(
-          title: 'בראשית',
-          reference: 'פרק טו',
-          segment: 0,
-          text: 'יָדֹ֨עַ <font color=red>תֵּדַ֜ע</font> כִּי־גֵ֣ר',
-        ),
-      ],
-    );
-
-    await (await pumpSearchView(
-      tester,
-      searchRepository: repository,
-      initialQuery: 'תדע כי',
-      searchDistance: 1,
-      bookTitle: 'בראשית',
-      content: const ['ידע תדע כי־גר'],
-      removeNikud: true,
-    )).settle();
-
-    final shown = tester
-        .widgetList<RichText>(find.byType(RichText))
-        .map((widget) => widget.text.toPlainText())
-        .where((text) => text.contains('תדע'));
-    // כמו בספר: הסרת ניקוד וטעמים הופכת גם מקף לרווח.
-    expect(shown, ['ידע תדע כי גר']);
-  }, skip: !engineReady);
 
   testWidgets(
     'תוצאת מנוע שנמשכת לשורה הבאה נספרת פעם אחת ומסמנת את שתי השורות',

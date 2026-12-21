@@ -7,6 +7,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 import 'package:flutter/services.dart';
 import 'package:otzaria/library/models/catalog_order.dart';
 import 'package:otzaria/library/models/library.dart';
+import 'package:otzaria/library/models/shelf_order.dart';
 import 'package:otzaria/library/view/grid_items.dart';
 import 'package:otzaria/models/books.dart';
 import 'package:otzaria/search/utils/facet_helper.dart';
@@ -132,6 +133,17 @@ class SearchNavigationTree extends StatelessWidget {
     return _FacetPathIndex(paths.where((path) => !scope.contains(path)));
   }
 
+  /// ענפים שנפתחים מעצמם: הדרך לבחירה וגם הדרך לכל פריט בהיקף (@). כך
+  /// בחירת פריט אחד מההיקף אינה מקפלת את האחרים — הם נשארים גלויים כמו לפני
+  /// הלחיצה, ואפשר לחזור אליהם (#7441).
+  _FacetPathIndex _openPaths(_FacetPathIndex selectedPaths) {
+    final scope = FacetHelper.categoryFacetsOf(
+      scopeFacets,
+    ).where((f) => f != '/');
+    if (scope.isEmpty) return selectedPaths;
+    return _FacetPathIndex({...selectedPaths.paths, ...scope});
+  }
+
   static bool _isPinned(String path, _FacetPathIndex pinnedPaths) =>
       pinnedPaths.contains(path) || _leadsToSelection(path, pinnedPaths);
 
@@ -210,7 +222,7 @@ class SearchNavigationTree extends StatelessWidget {
     // "תוצאות מ<מקור> קודמות" — הדלי החיצוני עליון; אחרת בסוף העץ.
     if (extraCategoriesFirst) _appendExtraRows(rows, selectedPaths);
     final pinnedPaths = _pinnedPaths(selectedPaths);
-    _flattenChildren(library, 0, rows, selectedPaths, pinnedPaths);
+    _flattenChildren(library, 0, rows, _openPaths(selectedPaths), pinnedPaths);
     if (!extraCategoriesFirst) _appendExtraRows(rows, selectedPaths);
     _markGroupBoundaries(rows);
     return rows;
@@ -283,7 +295,16 @@ class SearchNavigationTree extends StatelessWidget {
     _FacetPathIndex pinnedPaths,
   ) {
     final projection = _catalogue.of(category);
-    for (final sub in projection.orderedSubCategories) {
+    final shelf = projection.shelf;
+    void addBook(Book book) {
+      final facet = projection.bookFacet(book);
+      final count = facetCounts[facet] ?? 0;
+      if (count == 0 && !pinnedPaths.contains(facet)) return;
+      rows.add(_FlatRow.book(book, facet, count, level + 1));
+    }
+
+    shelf.leadingBooks.forEach(addBook);
+    for (final sub in shelf.subCategories) {
       final subPath = _catalogue.of(sub).facet;
       final count = facetCounts[subPath] ?? 0;
       final leadsToSelection = _leadsToSelection(subPath, selectedPaths);
@@ -302,12 +323,7 @@ class SearchNavigationTree extends StatelessWidget {
         _flattenChildren(sub, level + 1, rows, selectedPaths, pinnedPaths);
       }
     }
-    for (final book in projection.orderedBooks) {
-      final facet = projection.bookFacet(book);
-      final count = facetCounts[facet] ?? 0;
-      if (count == 0 && !pinnedPaths.contains(facet)) continue;
-      rows.add(_FlatRow.book(book, facet, count, level + 1));
-    }
+    shelf.trailingBooks.forEach(addBook);
   }
 
   /// האם לקטגוריה יש לפחות שורה נראית אחת מתחתיה — אותם תנאים בדיוק
@@ -754,6 +770,9 @@ class _CategoryProjection {
         ..sort(SearchCatalogueOrderHelper.subCategoryOrder(category));
 
   late final List<Book> orderedBooks = _orderedUniqueBooks();
+
+  /// סדר התצוגה בעץ: ספרים מובילים, תתי-תיקיות, שאר הספרים (#6232).
+  late final ShelfOrder shelf = shelfOrder(orderedSubCategories, orderedBooks);
   final _facetsByBook = Map<Book, String>.identity();
 
   String bookFacet(Book book) =>

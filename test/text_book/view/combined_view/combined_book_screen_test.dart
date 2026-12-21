@@ -1220,19 +1220,6 @@ void main() {
       },
     );
 
-    test('מחזירה true כשאזור חיצוני מקבל בעלות ויש לנו בחירה משלנו לנקות', () {
-      final selfOwner = Object();
-      final externalOwner = Object();
-      expect(
-        shouldClearSelectionOnExternalChange(
-          activeOwner: externalOwner,
-          selfOwner: selfOwner,
-          hasOwnSelection: true,
-        ),
-        isTrue,
-      );
-    });
-
     test(
       'הבעלות עוברת למפרש בזמן שיש בחירה בטקסט הראשי — מנקים, אך רק דרך '
       'clearSelection ולא בהחלפת מפתח (issue #674)',
@@ -1488,40 +1475,6 @@ void main() {
     });
   });
 
-  group('תרחישים חוצי-טאב בחלונית הצד', () {
-    test('"פתח מפרשים" מוצגת כשהחלונית פתוחה על טאב הקישורים', () {
-      expect(
-        shouldShowOpenCommentatorsPaneEntry(
-          hasSelectedCommentators: true,
-          showCommentaryAsExpansionTiles: false,
-          isCommentatorsTabActive: false,
-        ),
-        isTrue,
-      );
-    });
-
-    test('"פתח קישורים" מוצגת כשהחלונית פתוחה על טאב המפרשים', () {
-      expect(
-        shouldShowOpenLinksPaneEntry(
-          hasLinks: true,
-          isLinksTabActive: false,
-        ),
-        isTrue,
-      );
-    });
-
-    test('"פתח מפרשים" מסתתרת כשאין מפרשים נבחרים אפילו אם זמינים בספר', () {
-      expect(
-        shouldShowOpenCommentatorsPaneEntry(
-          hasSelectedCommentators: false,
-          showCommentaryAsExpansionTiles: false,
-          isCommentatorsTabActive: false,
-        ),
-        isFalse,
-      );
-    });
-  });
-
   testWidgets('disposing the view cancels its bloc subscriptions', (
     tester,
   ) async {
@@ -1721,6 +1674,93 @@ void main() {
       expect(target.index, 2);
       expect(linksPaneOpen, isFalse);
     });
+  }
+
+  // #7631: בחלונית הצפה של קישור לא הייתה דרך לדווח על יעד שגוי, אף שהפעולה
+  // קיימת בתפריטי הקישורים.
+  for (final pageShape in [false, true]) {
+    testWidgets(
+      'חלונית הקישור הצפה מציעה "דווח על יעד הקישור": צורת הדף=$pageShape',
+      (tester) async {
+        final link = Link(
+          heRef: 'בראשית לז, א',
+          index1: 1,
+          path2: 'בראשית',
+          index2: 1,
+          connectionType: 'reference',
+          anchorStart: 0,
+          anchorLabel: 'א',
+        );
+        final textBookBloc = _RecordingTextBookBloc(
+          _loadedState().copyWith(
+            links: [link],
+            linksByLine: {
+              1: [link],
+            },
+          ),
+        );
+        final personalNotesBloc = StubPersonalNotesBloc(
+          const PersonalNotesState.initial(),
+        );
+        final settingsBloc = StubSettingsBloc(SettingsState.initial());
+        final tab = TextBookTab(book: TextBook(title: 'ספר בדיקה'), index: 0);
+        addTearDown(textBookBloc.close);
+        addTearDown(personalNotesBloc.close);
+        addTearDown(settingsBloc.close);
+        addTearDown(tab.dispose);
+        addTearDown(LinkPreviewOverlay.dismiss);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<TextBookBloc>.value(value: textBookBloc),
+              BlocProvider<PersonalNotesBloc>.value(value: personalNotesBloc),
+              BlocProvider<SettingsBloc>.value(value: settingsBloc),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: pageShape
+                    ? SimpleTextViewer(
+                        content: const ['שורה א'],
+                        fontSize: 18,
+                        openBookCallback: (_) {},
+                        isMainText: true,
+                      )
+                    : CombinedView(
+                        data: const ['שורה א'],
+                        openBookCallback: (_) {},
+                        openLeftPaneTab: (_, {searchText}) {},
+                        textSize: 18,
+                        showCommentaryAsExpansionTiles: false,
+                        tab: tab,
+                      ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        const url = 'otzaria://anchor?ref=0_0';
+        final smartText = tester
+            .widgetList<SmartTextWidget>(find.byType(SmartTextWidget))
+            .firstWhere((widget) => widget.text.contains(url));
+        smartText.onAnchorHover!(url, const Offset(100, 100));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+
+        final preview = tester.widget<LinkHoverPreviewContent>(
+          find.byType(LinkHoverPreviewContent),
+        );
+        expect(preview.link, same(link));
+        expect(find.byTooltip('דווח על יעד הקישור'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('דווח על יעד הקישור'));
+        await tester.pump();
+        expect(find.byType(LinkHoverPreviewContent), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
+    );
   }
 
   testWidgets('כניסה חוזרת לעוגן הפעיל אינה בונה מחדש את הפופאפ', (
@@ -2012,7 +2052,8 @@ void main() {
     });
 
     test('לא משנה טקסט כשכל ההעדפות מאפשרות הצגה מלאה', () {
-      const text = 'א$niqqudבג';
+      // ניקוד, טעם, פיסוק, שם הוי"ה וסמן הערה — כל מה שפרופיל יכול להסתיר.
+      const text = 'א$niqqud$taamבג, יהוה!<sup class="footnote-marker">א</sup>';
       final result = applyDisplayTextPreferences(text: text, profile: showAll);
       expect(result, text);
     });

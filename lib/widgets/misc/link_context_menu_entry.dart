@@ -15,9 +15,11 @@ import 'package:otzaria/book_protection/models/book_protection.dart';
 import 'package:otzaria/book_protection/repository/book_protection_repository.dart';
 import 'package:otzaria/models/links.dart';
 import 'package:otzaria/settings/settings_exports.dart';
+import 'package:otzaria/text_book/utils/commentary_title_visibility.dart';
 import 'package:otzaria/text_book/utils/inline_notes_utils.dart';
 import 'package:otzaria/text_display/text_display_exports.dart';
 import 'package:otzaria/utils/text/text_manipulation.dart' as utils;
+import 'package:otzaria/widgets/controls/app_icon_button.dart';
 import 'package:otzaria/widgets/feedback/loading_indicator.dart';
 import 'package:otzaria/widgets/misc/app_popup_menu.dart';
 import 'package:otzaria/widgets/misc/app_selection_area.dart';
@@ -181,6 +183,10 @@ class LinkHoverPreviewContent extends StatefulWidget {
   /// כשמסופק — הכותרת הופכת ללחיצה (מעבר ליעד) ומופיע לצידה אייקון פתיחה.
   final VoidCallback? onOpen;
 
+  /// כשמסופק — כפתור "דווח על יעד הקישור" בשורת הכותרת, כמו בתפריטי הקישורים
+  /// (#7631). [LinkPreviewOverlay.show] סוגר את החלונית לפני פתיחת הדיווח.
+  final VoidCallback? onReportTarget;
+
   /// פרופיל תצוגת המפרשים של הכרטיסייה שממנה נפתחה החלונית. כשמסופק — גובר
   /// על ההגדרות הגלובליות, כדי שהתצוגה המקדימה תשקף את מה שהמשתמש רואה בטאב.
   final TextDisplayProfile? displayProfile;
@@ -196,17 +202,22 @@ class LinkHoverPreviewContent extends StatefulWidget {
   final ({Object scope, Widget Function(Widget, RenderSettings) wrapBody})?
   selectionSource;
 
+  /// הקטע שמעליו ברצף קטעים; כותרת זהה לשלו אינה חוזרת (#7729, כמו #4616).
+  final Link? previousLink;
+
   const LinkHoverPreviewContent({
     super.key,
     required this.link,
     this.maxContentLines,
     this.compact = false,
     this.onOpen,
+    this.onReportTarget,
     this.displayProfile,
     this.removeNikud,
     this.removePunctuation,
     this.maxFontSize,
     this.selectionSource,
+    this.previousLink,
   });
 
   @override
@@ -233,9 +244,36 @@ class _LinkHoverPreviewContentState extends State<LinkHoverPreviewContent> {
     if (!identical(area, _selectionArea)) _registerProtection(area);
   }
 
+  /// האם הכותרת חוזרת על כותרת [LinkHoverPreviewContent.previousLink];
+  /// `null` — אין קטע קודם.
+  Future<bool>? _repeatsPrevious;
+
+  void _updateRepeatsPrevious() {
+    final previous = widget.previousLink;
+    _repeatsPrevious = previous == null
+        ? null
+        : Future.wait([previous.displayReference, link.displayReference]).then(
+            (titles) => commentaryTitleRepeatsPrevious(
+              displayTitle: titles[1],
+              previousLink: previous,
+              previousDisplayTitle: titles[0],
+            ),
+          );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _updateRepeatsPrevious();
+  }
+
   @override
   void didUpdateWidget(LinkHoverPreviewContent oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.link, widget.link) ||
+        !identical(oldWidget.previousLink, widget.previousLink)) {
+      _updateRepeatsPrevious();
+    }
     if (!identical(oldWidget.link, widget.link) ||
         oldWidget.selectionSource?.scope != widget.selectionSource?.scope) {
       _registerProtection(_selectionArea);
@@ -306,23 +344,55 @@ class _LinkHoverPreviewContentState extends State<LinkHoverPreviewContent> {
                     maxLines: 2,
                     style: titleStyle,
                   );
-            if (onOpen == null) return titleText;
-            return InkWell(
-              onTap: onOpen,
-              child: Row(
-                children: [
-                  Expanded(child: titleText),
-                  const SizedBox(width: AppTokens.spaceSM),
-                  Icon(
-                    FluentIcons.open_24_regular,
-                    size: compact ? AppTokens.iconXS : AppTokens.iconSM,
-                    color: colorScheme.primary,
-                  ),
-                ],
-              ),
+            final iconSize = compact ? AppTokens.iconXS : AppTokens.iconSM;
+            final opener = onOpen == null
+                ? titleText
+                : InkWell(
+                    onTap: onOpen,
+                    child: Row(
+                      children: [
+                        Expanded(child: titleText),
+                        const SizedBox(width: AppTokens.spaceSM),
+                        Icon(
+                          FluentIcons.open_24_regular,
+                          size: iconSize,
+                          color: colorScheme.primary,
+                        ),
+                      ],
+                    ),
+                  );
+            final onReportTarget = widget.onReportTarget;
+            if (onReportTarget == null) return opener;
+            return Row(
+              children: [
+                Expanded(child: opener),
+                const SizedBox(width: AppTokens.spaceXS),
+                AppIconButton(
+                  icon: const Icon(FluentIcons.error_circle_24_regular),
+                  tooltip: context.settingsText('דווח על יעד הקישור'),
+                  size: AppIconButtonSize.small,
+                  extent: iconSize + AppTokens.spaceSM,
+                  foregroundColor: colorScheme.onSurfaceVariant,
+                  onPressed: onReportTarget,
+                ),
+              ],
             );
           },
         );
+        final repeatsPrevious = _repeatsPrevious;
+        final shownTitle = repeatsPrevious == null
+            ? title
+            : FutureBuilder<bool>(
+                future: repeatsPrevious,
+                // עד שהכתובות נטענות משווים את החלופיות, כדי שלא תהבהב כותרת.
+                initialData: commentaryTitleRepeatsPrevious(
+                  displayTitle: link.fallbackDisplayReference,
+                  previousLink: widget.previousLink,
+                  previousDisplayTitle: null,
+                ),
+                builder: (context, repeats) =>
+                    repeats.data ?? false ? const SizedBox.shrink() : title,
+              );
         return LayoutBuilder(
           builder: (context, constraints) => Column(
             mainAxisSize: MainAxisSize.min,
@@ -336,11 +406,11 @@ class _LinkHoverPreviewContentState extends State<LinkHoverPreviewContent> {
                   child: SingleChildScrollView(
                     primary: false,
                     padding: scrollPadding,
-                    child: title,
+                    child: shownTitle,
                   ),
                 )
               else
-                padded(title),
+                padded(shownTitle),
               padded(
                 Divider(
                   height: compact ? AppTokens.spaceSM : AppTokens.spaceMD,

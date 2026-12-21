@@ -121,6 +121,7 @@ class IndexingRepository {
     final categoryHiddenBooks = library == null
         ? const <Book>{}
         : hidden.booksHiddenByCategory(library);
+    final categoryMemo = Expando<bool>();
     return ordered
         .where(
           (book) =>
@@ -130,6 +131,7 @@ class IndexingRepository {
               !hidden.excludesFromIndex(
                 book,
                 categoryHiddenBooks: categoryHiddenBooks,
+                categoryMemo: categoryMemo,
               ),
         )
         .toList();
@@ -173,6 +175,20 @@ class IndexingRepository {
   bool get isPaused => _paused;
   bool get isEconomyIndexing => _tantivyDataProvider.isEconomyIndexing;
 
+  /// מצב הלחצן: בחירה מפורשת מוצגת מיד, גם לפני שהמנוע מוחלף בגבול הספר
+  /// הבא ([_applyResourcePolicy]); "אוטומטי" מציג את מצב המנוע.
+  bool get requestsEconomyIndexing => switch (_resourceMode) {
+    IndexingResourceMode.economy => true,
+    IndexingResourceMode.normal => false,
+    IndexingResourceMode.automatic => isEconomyIndexing,
+  };
+
+  IndexingResourceMode get _resourceMode => IndexingResourceMode.fromStorage(
+    Settings.isInitialized
+        ? Settings.getValue<String>(SettingsRepository.keyIndexingResourceMode)
+        : null,
+  );
+
   /// משהה את לולאת האינדוקס לפני הספר הבא; הספר שבעיבוד מסתיים כרגיל, ושאר
   /// ספרי אצוות הספרייה שבעיבוד ינוסו שוב בהמשך.
   void pauseIndexing() {
@@ -213,13 +229,7 @@ class IndexingRepository {
   ]) async {
     final resources = _resources;
     if (resources == null) return;
-    final mode = IndexingResourceMode.fromStorage(
-      Settings.isInitialized
-          ? Settings.getValue<String>(
-              SettingsRepository.keyIndexingResourceMode,
-            )
-          : null,
-    );
+    final mode = _resourceMode;
     final economy = resources.useEconomy(mode);
     if (_tantivyDataProvider.isEconomyIndexing != economy) {
       await _tantivyDataProvider.setEconomyIndexing(economy);
@@ -475,8 +485,9 @@ class IndexingRepository {
   /// האם קיימים ספרים בני-אינדוקס שאינם באינדקס. השוואה בזיכרון מול
   /// הרשימה שנקראה מהאינדקס עצמו - זולה מספיק לרוץ בכל עלייה.
   /// ספר שממתין להחלפה ([PendingReindexStore]) נחשב כחסר: תוכנו באינדקס ישן.
+  /// כשהרשימה לא נקראה אין מה להסיק: השינויים הממתינים נשמרו ויטופלו אחריה.
   Future<bool> hasUnindexedBooks(Library library) async {
-    await _tantivyDataProvider.engine;
+    if (!await _tantivyDataProvider.indexedBooksReady()) return false;
     final store = PendingReindexStore.forIndex(
       _tantivyDataProvider.activeIndexPath,
     );
@@ -720,6 +731,8 @@ class IndexingRepository {
       );
     }
 
+    // השינויים כבר נשמרו; בלי רשימת הספרים כל ספר היה נראה חסר.
+    final booksReady = await _tantivyDataProvider.indexedBooksReady();
     if (_indexingSuspensions != 0 ||
         cancellationGeneration != _cancellationGeneration) {
       return IndexingRunResult.cancelled(
@@ -727,6 +740,10 @@ class IndexingRepository {
         totalBooks: scope.length,
         indexedBooks: 0,
       );
+    }
+
+    if (!booksReady) {
+      throw StateError('Reading the indexed books from the index failed');
     }
 
     // מפתחות שהוצאו מהמעקב וטרם נמחקו חוזרים אליו בסוף: מסמכיהם עדיין באינדקס.
@@ -2849,14 +2866,16 @@ class IndexingRepository {
   Future<bool> dropHiddenIndexEntries(Library library) async {
     final hidden = hiddenStore.load();
     if (hidden.isEmpty) return true;
-    await _tantivyDataProvider.engine;
+    if (!await _tantivyDataProvider.indexedBooksReady()) return false;
     final categoryHiddenBooks = hidden.booksHiddenByCategory(library);
+    final categoryMemo = Expando<bool>();
     return dropBookIndexEntries(
       library.getIndexableBooks().where(
         (book) =>
             hidden.excludesFromIndex(
               book,
               categoryHiddenBooks: categoryHiddenBooks,
+              categoryMemo: categoryMemo,
             ) &&
             isBookIndexed(book),
       ),
@@ -2887,7 +2906,7 @@ class IndexingRepository {
 
   /// מוחק את כל רשומות הספרים האישיים (`uid:`); false כשהמחיקה נכשלה.
   Future<bool> dropUserBookEntries() async {
-    await _tantivyDataProvider.engine;
+    if (!await _tantivyDataProvider.indexedBooksReady()) return false;
     return _deleteIndexedFilePaths({
       for (final key in _tantivyDataProvider.indexedFilePaths)
         if (key.startsWith('uid:')) key,
@@ -2916,7 +2935,8 @@ class IndexingRepository {
     final books = library.getIndexableBooks();
     if (books.isEmpty) return 0;
 
-    // מוודא שה-indexedFilePaths כבר נטענו מהאינדקס (חלק מאתחול המנוע).
+    // בלי הרשימה מהאינדקס אין לדעת אילו רשומות יתומות.
+    if (!await _tantivyDataProvider.indexedBooksReady()) return 0;
     final index = await _tantivyDataProvider.engine;
 
     // ספרים אישיים ב"בלי ספרים אישיים" ו-PDF כשאינדוקסם כבוי נמחקים כמו יתומים.

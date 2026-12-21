@@ -26,6 +26,7 @@ import 'package:otzaria/history/bloc/history_state.dart';
 import 'package:otzaria/indexing/bloc/indexing_bloc.dart';
 import 'package:otzaria/indexing/bloc/indexing_event.dart';
 import 'package:otzaria/indexing/bloc/indexing_state.dart';
+import 'package:otzaria/indexing/indexing_work_status.dart';
 import 'package:otzaria/library/bloc/library_bloc.dart';
 import 'package:otzaria/library/bloc/library_event.dart';
 import 'package:otzaria/library/bloc/library_state.dart';
@@ -40,6 +41,7 @@ import 'package:otzaria/navigation/view/custom_title_bar.dart';
 import 'package:otzaria/navigation/view/main_window_screen.dart';
 import 'package:otzaria/navigation/view/reading_tab_strip.dart';
 import 'package:otzaria/navigation/view/vertical_reading_tab_strip.dart';
+import 'package:otzaria/plugins/bloc/plugin_updates_cubit.dart';
 import 'package:otzaria/plugins/bloc/plugin_system_bloc.dart';
 import 'package:otzaria/plugins/bloc/plugin_system_event.dart';
 import 'package:otzaria/plugins/bloc/plugin_system_state.dart';
@@ -62,6 +64,8 @@ import 'package:otzaria/workspaces/bloc/workspace_bloc.dart';
 import 'package:otzaria/workspaces/bloc/workspace_event.dart';
 import 'package:otzaria/workspaces/bloc/workspace_state.dart';
 import 'package:otzaria/core/windowing/window_fullscreen_cubit.dart';
+import 'package:otzaria/widgets/navigation/nav_rail_item.dart';
+import 'package:otzaria/tools/tool_catalog_entry.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:window_manager/window_manager.dart' show TitleBarStyle;
 
@@ -207,6 +211,62 @@ void main() {
     indexingStates.add(const IndexingInProgress(booksProcessed: 0));
     await tester.pump();
     expect(deferred.value, isFalse);
+  });
+
+  testWidgets('חיווי האינדוקס אינו נעלם ונפתח מחדש בין קובצי PDF (#7661)', (
+    tester,
+  ) async {
+    final indexingStates = StreamController<IndexingState>.broadcast();
+    addTearDown(indexingStates.close);
+    final harness = await _pumpMainWindow(
+      tester,
+      Future.value(Library(categories: [])),
+      indexingStates: indexingStates.stream,
+    );
+    final workStatus = harness.workStatus;
+    bool shown() => workStatus.state.items.containsKey(kIndexingWorkStatusId);
+    Future<void> emit(IndexingState state) async {
+      indexingStates.add(state);
+      await tester.pump();
+    }
+
+    // ריצה של PDF סרוקים: כל קובץ מחולץ ונכתב כסמן ריק, כך ש-
+    // ActualIndexingStarted אינו מגיע, ו-null נשלח בסוף כל חילוץ.
+    await emit(const IndexingInProgress(booksProcessed: 0, totalBooks: 3));
+    await emit(
+      const IndexingInProgress(
+        booksProcessed: 1,
+        totalBooks: 3,
+        pdfPagesProcessed: 4,
+        pdfTotalPages: 10,
+      ),
+    );
+    expect(shown(), isTrue);
+    workStatus.dismiss();
+    expect(workStatus.state.isDismissed, isTrue);
+
+    await emit(const IndexingInProgress(booksProcessed: 1, totalBooks: 3));
+    expect(shown(), isTrue, reason: 'אין להסיר את החיווי בין קובץ לקובץ');
+    expect(
+      workStatus.state.items[kIndexingWorkStatusId]?.detail,
+      'התקדמות: 1/3',
+    );
+    await emit(
+      const IndexingInProgress(
+        booksProcessed: 2,
+        totalBooks: 3,
+        pdfPagesProcessed: 1,
+        pdfTotalPages: 6,
+      ),
+    );
+    expect(
+      workStatus.state.isDismissed,
+      isTrue,
+      reason: 'החלונית שהמשתמש סגר אינה קופצת שוב בכל קובץ',
+    );
+
+    await emit(const IndexingComplete());
+    expect(shown(), isFalse);
   });
 
   testWidgets('רענון ספרייה שנכשל אינו מפיל שגיאה לא מטופלת', (tester) async {
@@ -372,6 +432,64 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+  testWidgets(
+    '"הרחבות" בסרגל הניווט פותח את המשגר על ההרחבות, ו"כלים" מחליף ביניהם',
+    (tester) async {
+      await _pumpMainWindow(
+        tester,
+        Future.value(Library(categories: [])),
+        isLoading: false,
+        size: const Size(1400, 900),
+      );
+      await tester.pumpAndSettle();
+      ToolsLauncherSection? openSection() {
+        final panel = find.byType(ToolsLauncherPanel);
+        if (panel.evaluate().isEmpty) return null;
+        return tester.widget<ToolsLauncherPanel>(panel).section;
+      }
+
+      Finder navItem(String label) => find.descendant(
+        of: find.byType(NavRailItem),
+        matching: find.text(label),
+      );
+
+      // מסך הספרייה שנכשל בטעינה מכסה את הסרגל בבדיקה; הלחיצה דרך הפריט עצמו.
+      void tapNav(String label) => tester
+          .widget<NavRailItem>(
+            find.ancestor(
+              of: navItem(label),
+              matching: find.byType(NavRailItem),
+            ),
+          )
+          .onTap();
+
+      expect(navItem('הרחבות'), findsOneWidget);
+      tapNav('הרחבות');
+      await tester.pumpAndSettle();
+      expect(openSection(), ToolsLauncherSection.extensions);
+
+      tapNav('כלים');
+      await tester.pumpAndSettle();
+      expect(openSection(), ToolsLauncherSection.tools);
+
+      tapNav('כלים');
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(ToolsLauncherPanel).evaluate().isEmpty ||
+            !tester
+                .widget<ContextOverlayPanel>(
+                  find.ancestor(
+                    of: find.byType(ToolsLauncherPanel),
+                    matching: find.byType(ContextOverlayPanel),
+                  ),
+                )
+                .isOpen,
+        isTrue,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   testWidgets('כרטיסייה צפה נשארת לחיצה מעל פאנל הכלים', (tester) async {
     await _pumpMainWindow(
       tester,
@@ -535,6 +653,7 @@ class _Harness {
     this.indexing,
     this.navigationChanges,
     this.navigation,
+    this.workStatus,
   );
 
   final StreamController<LibraryState> libraryChanges;
@@ -542,6 +661,7 @@ class _Harness {
   final LibraryState initialState;
   final _IndexingBloc indexing;
   final _NavigationBloc navigation;
+  final WorkStatusCubit workStatus;
 }
 
 Future<_Harness> _pumpMainWindow(
@@ -672,6 +792,9 @@ Future<_Harness> _pumpMainWindow(
             BlocProvider<TabsBloc>.value(value: tabs),
             BlocProvider<WorkspaceBloc>.value(value: workspace),
             BlocProvider<PluginSystemBloc>.value(value: pluginSystem),
+            BlocProvider<PluginUpdatesCubit>(
+              create: (_) => PluginUpdatesCubit(),
+            ),
             BlocProvider<LibraryUpdateBloc>.value(value: libraryUpdate),
             BlocProvider<CustomFoldersBloc>(
               create: (_) => CustomFoldersBloc(addLibraryEvent: (_) {}),
@@ -692,6 +815,7 @@ Future<_Harness> _pumpMainWindow(
     indexing,
     navigationChanges,
     navigation,
+    workStatus,
   );
 }
 

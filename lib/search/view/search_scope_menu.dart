@@ -73,6 +73,10 @@ class SearchScopeMenuButton extends StatefulWidget {
 class _SearchScopeMenuButtonState extends State<SearchScopeMenuButton> {
   final GlobalKey _anchorKey = GlobalKey();
   final OverlayPortalController _portal = OverlayPortalController();
+
+  int? _fieldPointer;
+  // בשולחן העבודה הפוקוס עשוי לפתוח את התפריט לפני שהלחיצה מסתיימת.
+  bool _openAtPointerDown = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _fieldFocus = FocusNode();
   final GlobalKey<_ScopeMenuPanelState> _panelKey = GlobalKey();
@@ -224,7 +228,34 @@ class _SearchScopeMenuButtonState extends State<SearchScopeMenuButton> {
     if (_fieldFocus.hasFocus) _fieldFocus.unfocus();
   }
 
-  void _onTextChanged() => setState(() {});
+  void _onTextChanged() {
+    // אחרי סגירה בלחיצה השדה נשאר בפוקוס; הקלדה מציגה שוב את תוצאות הסינון.
+    if (_searchController.text.isNotEmpty &&
+        _fieldFocus.hasFocus &&
+        _library != null &&
+        !_portal.isShowing) {
+      _portal.show();
+    }
+    setState(() {});
+  }
+
+  void _onFieldPointerDown(PointerDownEvent event) {
+    if (_fieldPointer != null || event.buttons != kPrimaryButton) return;
+    _fieldPointer = event.pointer;
+    _openAtPointerDown = _portal.isShowing;
+  }
+
+  void _onFieldPointerEnd(PointerEvent event) {
+    if (event.pointer == _fieldPointer) _fieldPointer = null;
+  }
+
+  void _onFieldTap() {
+    if (_portal.isShowing) {
+      if (_openAtPointerDown && _searchController.text.isEmpty) _portal.hide();
+    } else if (_fieldFocus.hasFocus && _library != null) {
+      _portal.show();
+    }
+  }
 
   Future<void> _saveCurrentScope() async {
     // התפריט נסגר לפני הדיאלוג — לחיצה בדיאלוג נחשבת "מחוץ לתפריט".
@@ -386,44 +417,52 @@ class _SearchScopeMenuButtonState extends State<SearchScopeMenuButton> {
 
     return TapRegion(
       groupId: _tapGroup,
+      onTapOutside: (_) => _close(),
       child: Focus(
         canRequestFocus: false,
         onKeyEvent: _handleFieldKey,
-        child: RtlTextField(
-          controller: _searchController,
-          focusNode: _fieldFocus,
-          enabled: enabled,
-          style: const TextStyle(fontSize: 14),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: colorScheme.surfaceContainerHigh,
-            hintText: context.settingsText('חפש ספר או מחבר...'),
-            hintStyle: TextStyle(
-              fontSize: 14,
-              color: colorScheme.onSurfaceVariant,
+        child: Listener(
+          onPointerDown: _onFieldPointerDown,
+          onPointerUp: _onFieldPointerEnd,
+          onPointerCancel: _onFieldPointerEnd,
+          child: RtlTextField(
+            controller: _searchController,
+            focusNode: _fieldFocus,
+            onTap: _onFieldTap,
+            onTapAlwaysCalled: _searchController.text.isEmpty,
+            enabled: enabled,
+            style: const TextStyle(fontSize: 14),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: colorScheme.surfaceContainerHigh,
+              hintText: context.settingsText('חפש ספר או מחבר...'),
+              hintStyle: TextStyle(
+                fontSize: 14,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              prefixIcon: Icon(
+                FluentIcons.filter_24_regular,
+                size: 20,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              suffixIcon: _searchController.text.isNotEmpty
+                  ? OtzariaSearchClearButton(controller: _searchController)
+                  : Icon(
+                      FluentIcons.chevron_down_16_regular,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+              border: OutlineInputBorder(
+                borderRadius: AppTokens.borderRadiusAll,
+                borderSide: BorderSide(color: colorScheme.outlineVariant),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: AppTokens.borderRadiusAll,
+                borderSide: BorderSide(color: colorScheme.outlineVariant),
+              ),
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
             ),
-            prefixIcon: Icon(
-              FluentIcons.filter_24_regular,
-              size: 20,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            suffixIcon: _searchController.text.isNotEmpty
-                ? OtzariaSearchClearButton(controller: _searchController)
-                : Icon(
-                    FluentIcons.chevron_down_16_regular,
-                    size: 16,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-            border: OutlineInputBorder(
-              borderRadius: AppTokens.borderRadiusAll,
-              borderSide: BorderSide(color: colorScheme.outlineVariant),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: AppTokens.borderRadiusAll,
-              borderSide: BorderSide(color: colorScheme.outlineVariant),
-            ),
-            contentPadding: const EdgeInsets.symmetric(vertical: 12),
           ),
         ),
       ),
@@ -540,7 +579,6 @@ class _SearchScopeMenuButtonState extends State<SearchScopeMenuButton> {
       delegate: _MenuLayoutDelegate(anchorRect: anchorRect),
       child: TapRegion(
         groupId: _tapGroup,
-        onTapOutside: (_) => _close(),
         child: Material(
           elevation: AppTokens.elevation2,
           shadowColor: AppShadows.color(colorScheme),
@@ -730,6 +768,31 @@ class _ScopeMenuPanelState extends State<_ScopeMenuPanel> {
 
   final ScrollController _scrollController = ScrollController();
 
+  /// כמה הרשימה צרה מהתפריט בכל צד (רצועת פס הגלילה, כשיש מה לגלול).
+  /// שורת השמירה שמתחתיה מקבלת אותו ריווח, כדי שתתיישר לשורות שמעליה.
+  EdgeInsetsDirectional _listInset = EdgeInsetsDirectional.zero;
+
+  bool _onListMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth != 0) return false;
+    final panel = context.findRenderObject();
+    final viewport = notification.context.findRenderObject();
+    if (panel is! RenderBox || viewport is! RenderBox) return false;
+    final panelLeft = panel.localToGlobal(Offset.zero).dx;
+    final viewportLeft = viewport.localToGlobal(Offset.zero).dx;
+    final left = math.max(0.0, viewportLeft - panelLeft);
+    final right = math.max(
+      0.0,
+      panelLeft + panel.size.width - viewportLeft - viewport.size.width,
+    );
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final inset = EdgeInsetsDirectional.only(
+      start: rtl ? right : left,
+      end: rtl ? left : right,
+    );
+    if (inset != _listInset) setState(() => _listInset = inset);
+    return false;
+  }
+
   late Set<String> _selection;
   Set<String>? _cachedCategoryPart;
   Set<String>? _cachedCategoryAncestors;
@@ -770,6 +833,10 @@ class _ScopeMenuPanelState extends State<_ScopeMenuPanel> {
     _selection = Set<String>.from(widget.selected);
     _syncBaseFacetSet();
     widget.searchController.addListener(_onQueryChanged);
+    if (_hasActiveSearch) {
+      widget.onRequireTree();
+      unawaited(_fetchAuthors());
+    }
   }
 
   @override
@@ -1212,13 +1279,14 @@ class _ScopeMenuPanelState extends State<_ScopeMenuPanel> {
     return [
       // ברירת המחדל ("כל הספרייה") מסמנת את כל התוצאות — בלי שורה זו הדרך
       // היחידה לצמצם היא הורדת סימון שורה-שורה (issue #933).
-      if (_selection.isNotEmpty)
+      if (treeResults.isEmpty && _selection.isNotEmpty)
         _MenuItem(
           label: 'נקה הכל',
           icon: FluentIcons.arrow_reset_24_regular,
           check: null,
           onTap: _clearAll,
         ),
+      if (treeResults.isNotEmpty) ?_matchesToggleItem(tree, treeResults),
       for (final author in _authorResults)
         _MenuItem(
           label: author,
@@ -1254,6 +1322,46 @@ class _ScopeMenuPanelState extends State<_ScopeMenuPanel> {
     ];
   }
 
+  /// שורה אחת לכל הספרים והתיקיות שנמצאו (#6944, Nathaniel-260): כשאחד
+  /// מהם מסומן — "נקה הכל", שמנקה רק אותם והשאר נשאר מסומן; כשאף אחד לא —
+  /// "בחר הכל" (רק כשיש יותר מתוצאה אחת: לאחת יש תיבה משלה).
+  _MenuItem? _matchesToggleItem(
+    ScopeTree tree,
+    List<ScopeSearchResultItem> matches,
+  ) {
+    final facets = [for (final item in matches) item.facet];
+    final categoryPart = _categoryPart;
+    final ancestors = _categoryAncestors;
+    final anySelected = facets.any(
+      (facet) =>
+          tree.categoryCheckState(
+            facet,
+            categoryPart,
+            selectedAncestors: ancestors,
+          ) !=
+          false,
+    );
+    if (anySelected) {
+      return _MenuItem(
+        label: 'נקה הכל',
+        icon: FluentIcons.arrow_reset_24_regular,
+        check: null,
+        onTap: () => _setCategorySelection(
+          tree.deselectFacets(facets, Set<String>.of(categoryPart)),
+        ),
+      );
+    }
+    if (facets.length < 2) return null;
+    return _MenuItem(
+      label: 'בחר הכל',
+      icon: FluentIcons.checkbox_checked_24_regular,
+      check: null,
+      onTap: () => _setCategorySelection(
+        tree.selectFacets(facets, Set<String>.of(categoryPart)),
+      ),
+    );
+  }
+
   // ── בנייה ──────────────────────────────────────────────────────────────
 
   @override
@@ -1271,6 +1379,8 @@ class _ScopeMenuPanelState extends State<_ScopeMenuPanel> {
     }
 
     final showBreadcrumb = !_hasActiveSearch && _view != _View.root;
+    final showsList =
+        !waitingForTree && !waitingForBaseBooks && items.isNotEmpty;
 
     return Listener(
       onPointerDown: _onPointer,
@@ -1284,17 +1394,28 @@ class _ScopeMenuPanelState extends State<_ScopeMenuPanel> {
                 ? const Center(child: CircularProgressIndicator())
                 : items.isEmpty
                 ? _buildEmpty(context)
-                : SuperListView.builder(
-                    controller: _scrollController,
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) =>
-                        _buildRow(context, items[index], index),
+                : NotificationListener<ScrollMetricsNotification>(
+                    onNotification: _onListMetrics,
+                    child: SuperListView.builder(
+                      controller: _scrollController,
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) =>
+                          _buildRow(context, items[index], index),
+                    ),
                   ),
           ),
           const Divider(height: 1),
-          _buildRow(context, _saveItem(), _saveRowIndex, isFooter: true),
+          Padding(
+            padding: showsList ? _listInset : EdgeInsetsDirectional.zero,
+            child: _buildRow(
+              context,
+              _saveItem(),
+              _saveRowIndex,
+              isFooter: true,
+            ),
+          ),
         ],
       ),
     );
@@ -1413,6 +1534,11 @@ class _ScopeMenuPanelState extends State<_ScopeMenuPanel> {
         : isFolder
         ? colorScheme.primary
         : colorScheme.onSurfaceVariant;
+    final icon = item.icon == null
+        ? null
+        : item.useRtlIcon
+        ? RtlIcon(item.icon!, size: AppTokens.iconSM, color: iconColor)
+        : Icon(item.icon, size: AppTokens.iconSM, color: iconColor);
 
     void onRowTap() {
       if (item.isDrill) {
@@ -1466,17 +1592,13 @@ class _ScopeMenuPanelState extends State<_ScopeMenuPanel> {
                   },
                 ),
               )
+            else if (isFooter)
+              SizedBox(width: 28, child: Center(child: icon))
             else
               const SizedBox(width: 28),
             const SizedBox(width: 2),
-            if (item.icon != null) ...[
-              item.useRtlIcon
-                  ? RtlIcon(
-                      item.icon!,
-                      size: AppTokens.iconSM,
-                      color: iconColor,
-                    )
-                  : Icon(item.icon, size: AppTokens.iconSM, color: iconColor),
+            if (icon != null) ...[
+              isFooter ? const SizedBox(width: AppTokens.iconSM) : icon,
               const SizedBox(width: 8),
             ],
             Expanded(
