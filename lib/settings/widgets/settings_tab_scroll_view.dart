@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:otzaria/theme/app_density.dart';
 
 /// אזור הגלילה של לשונית הגדרות.
 ///
@@ -15,7 +16,8 @@ class SettingsTabScrollView extends StatelessWidget {
       primary: true,
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.all(16.0),
+          // 16, ובמצומצם 8.
+          padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
           sliver: SliverToBoxAdapter(child: child),
         ),
       ],
