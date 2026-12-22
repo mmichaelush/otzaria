@@ -235,7 +235,7 @@ class _CalendarText {
     int? maxLines,
   }) {
     text = _printable(text);
-    final widget = ShapedText(
+    pw.Widget shaped(String text) => ShapedText(
       text,
       fonts: fonts,
       fontSize: fontSize,
@@ -243,11 +243,51 @@ class _CalendarText {
       align: align,
     );
     final lines = singleLine ? 1 : maxLines;
-    if (lines == null) return widget;
-    return pw.ConstrainedBox(
-      constraints: pw.BoxConstraints(maxHeight: lineHeight(fontSize) * lines),
-      child: widget,
+    if (lines == null) return shaped(text);
+    // טקסט שנחתך מסתיים ב-"…", כדי שלא ייראה שלם.
+    return pw.LayoutBuilder(
+      builder: (context, constraints) => pw.ConstrainedBox(
+        constraints: pw.BoxConstraints(maxHeight: lineHeight(fontSize) * lines),
+        child: shaped(
+          ellipsized(text, fontSize, constraints!.maxWidth, lines),
+        ),
+      ),
     );
+  }
+
+  /// [text] כפי שנכנס ב-[maxLines] שורות ברוחב [maxWidth]: שלם אם נכנס, ואחרת
+  /// מקוצר עד מילה שלמה ומסתיים ב-"…".
+  String ellipsized(
+    String text,
+    double fontSize,
+    double maxWidth,
+    int maxLines,
+  ) {
+    bool fits(String t) => lineCount(t, fontSize, maxWidth) <= maxLines;
+    if (!maxWidth.isFinite || fits(text)) return text;
+    // רווח לפני "…": כך הוא מילה נפרדת, בגופן שיש בו את הסימן.
+    String cut(List<String> parts, int n, String sep) =>
+        '${parts.take(n).join(sep)} …';
+    int longest(List<String> parts, String sep) {
+      var lo = 0, hi = parts.length - 1;
+      while (lo < hi) {
+        final mid = (lo + hi + 1) >> 1;
+        if (fits(cut(parts, mid, sep))) {
+          lo = mid;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      return lo;
+    }
+
+    final words = text.split(' ');
+    final kept = longest(words, ' ');
+    if (kept > 0) return cut(words, kept, ' ');
+    final chars = [
+      for (final rune in words.first.runes) String.fromCharCode(rune),
+    ];
+    return cut(chars, max(1, longest(chars, '')), '');
   }
 }
 
@@ -320,19 +360,14 @@ pw.Widget _eventLine(
   _CalendarText font,
   CustomEvent event,
   double size, {
-  bool singleLine = true,
+  int? maxLines = 1,
   bool withTime = false,
 }) {
   final time = withTime && event.eventTime != null
       ? '${event.eventTime!.hour.toString().padLeft(2, '0')}:'
             '${event.eventTime!.minute.toString().padLeft(2, '0')} '
       : '';
-  final text = font(
-    '$time${event.title}',
-    size,
-    singleLine: singleLine,
-    maxLines: singleLine ? null : 2,
-  );
+  final text = font('$time${event.title}', size, maxLines: maxLines);
   return pw.Padding(
     padding: const pw.EdgeInsets.only(top: 1),
     child: pw.Row(
@@ -584,7 +619,7 @@ void _addDayPages(
                     font,
                     event,
                     12,
-                    singleLine: false,
+                    maxLines: 2,
                     withTime: true,
                   ),
                 ),
@@ -1507,12 +1542,13 @@ class _WeekMeasure {
       _headerHeight +
       _marksHeight(day);
 
+  int eventLines(CustomEvent event) =>
+      font.lineCount(event.title, size(_WeekSizes.event), _eventTextWidth);
+
+  double get eventLineHeight => font.lineHeight(size(_WeekSizes.event));
+
   double eventHeight(CustomEvent event) =>
-      1 +
-      font
-              .lineCount(event.title, size(_WeekSizes.event), _eventTextWidth)
-              .clamp(1, 2) *
-          font.lineHeight(size(_WeekSizes.event));
+      1 + eventLines(event) * eventLineHeight;
 
   double get moreHeight => font.lineHeight(size(_WeekSizes.more));
 
@@ -1522,13 +1558,14 @@ class _WeekMeasure {
     (height, event) => height + eventHeight(event),
   );
 
-  /// הגובה שהיום צריך כדי להראות לפחות את האירוע הראשון (ו-"+N" לשאר).
+  /// הגובה שהיום צריך כדי להראות לפחות שורה מהאירוע הראשון (ו-"+N" לשאר).
   double minDayHeight(int day) {
     final dayEvents = events[day];
     if (dayEvents.isEmpty) return fixedHeight(day);
-    final first = eventHeight(dayEvents.first);
     return fixedHeight(day) +
-        (dayEvents.length == 1 ? first : first + moreHeight);
+        1 +
+        eventLineHeight +
+        (dayEvents.length == 1 ? 0 : moreHeight);
   }
 
   double _tallest(double Function(int day) heightOf) => [
@@ -1538,18 +1575,27 @@ class _WeekMeasure {
   double get fullHeight => _tallest(fullDayHeight) + tableHeight;
   double get minHeight => _tallest(minDayHeight) + tableHeight;
 
-  /// כמה אירועים נכנסים ביום בגובה [boxHeight]; השאר מסוכמים ב-"+N".
-  int shownEvents(int day, double boxHeight) {
+  /// מספר השורות של כל אירוע שנכנס ביום בגובה [boxHeight]: כותרת שלמה כשיש
+  /// מקום, ובאירוע האחרון שנכנס גם פחות שורות עם "…". השאר מסוכמים ב-"+N".
+  List<int> shownEventLines(int day, double boxHeight) {
     final dayEvents = events[day];
     // מרווח קטן לעיגולי הגובה של המסגרת והריפוד.
     var left = boxHeight - fixedHeight(day) - 1;
+    final shown = <int>[];
     for (var i = 0; i < dayEvents.length; i++) {
-      final h = eventHeight(dayEvents[i]);
+      final lines = eventLines(dayEvents[i]);
       final reserve = i == dayEvents.length - 1 ? 0 : moreHeight;
-      if (left < h + reserve) return i;
-      left -= h;
+      if (left >= 1 + lines * eventLineHeight + reserve) {
+        shown.add(lines);
+        left -= 1 + lines * eventLineHeight;
+        continue;
+      }
+      final room = i == dayEvents.length - 1 ? left : left - moreHeight;
+      final partial = ((room - 1) / eventLineHeight).floor();
+      if (partial >= 1) shown.add(partial);
+      break;
     }
-    return dayEvents.length;
+    return shown;
   }
 }
 
@@ -1645,8 +1691,8 @@ pw.Widget _buildWeekGrid(
         final date = days[index];
         final jd = JewishDate.fromDateTime(date);
         final dayEvents = events[index];
-        final shown = m.shownEvents(index, boxHeight);
-        final hidden = dayEvents.length - shown;
+        final shownLines = m.shownEventLines(index, boxHeight);
+        final hidden = dayEvents.length - shownLines.length;
         return _dayBox(
           kind: strongestMarkKind(marks[index]),
           isShabbat: date.weekday == DateTime.saturday,
@@ -1676,12 +1722,12 @@ pw.Widget _buildWeekGrid(
             for (final mark in marks[index])
               _markLine(font, mark, m.size(_WeekSizes.mark)),
             if (marks[index].isNotEmpty) pw.SizedBox(height: m.size(3)),
-            for (final event in dayEvents.take(shown))
+            for (final (i, lines) in shownLines.indexed)
               _eventLine(
                 font,
-                event,
+                dayEvents[i],
                 m.size(_WeekSizes.event),
-                singleLine: false,
+                maxLines: lines,
               ),
             if (hidden > 0)
               font(

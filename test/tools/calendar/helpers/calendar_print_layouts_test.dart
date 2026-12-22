@@ -453,4 +453,49 @@ void main() {
       );
     });
   });
+  // כותרת אירוע ארוכה הודפסה בשתי שורות בלי המילה האחרונה ובלי סימן חיתוך.
+  group('כותרת אירוע ארוכה', () {
+    const longTitle = 'ברית מילה אצל משפחת כהן';
+    final veryLong = List.filled(200, 'מילה').join(' ');
+
+    CalendarState withEvents(List<String> titles) =>
+        stateFor(CalendarView.week).copyWith(
+          events: [for (final title in titles) event(title, date)],
+        );
+
+    for (final (name, format) in [
+      ('A5 לרוחב', PdfPageFormat.a5.landscape),
+      ('A4', PdfPageFormat.a4),
+    ]) {
+      test('$name: בשבוע הכותרת מודפסת במלואה כשיש מקום', () async {
+        final result = await render(
+          withEvents([longTitle, 'פגישה', 'שיעור']),
+          view: CalendarPrintView.week,
+          format: format,
+          zmanim: const {'sunrise', 'sunset'},
+        );
+        expect(result.text, contains('כהן'));
+        expect(result.text, isNot(contains('…')));
+      });
+    }
+
+    test('בחודש ובשבוע כותרת שאין לה מקום מסתיימת ב-"…"', () async {
+      for (final view in [CalendarPrintView.month, CalendarPrintView.week]) {
+        final result = await render(
+          withEvents([veryLong]),
+          view: view,
+          format: PdfPageFormat.a5.landscape,
+        );
+        expect(result.text, contains('…'), reason: view.name);
+      }
+    });
+
+    test('ביום כותרת ארוכה משתי שורות מסתיימת ב-"…"', () async {
+      final result = await render(
+        withEvents([List.filled(80, 'מילה').join(' ')]),
+        view: CalendarPrintView.day,
+      );
+      expect(result.text, contains('…'));
+    });
+  });
 }
