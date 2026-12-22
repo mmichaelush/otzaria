@@ -456,6 +456,8 @@ void main() {
   // כותרת אירוע ארוכה הודפסה בשתי שורות בלי המילה האחרונה ובלי סימן חיתוך.
   group('כותרת אירוע ארוכה', () {
     const longTitle = 'ברית מילה אצל משפחת כהן';
+    // pdfium מחלץ את "…" כשלוש נקודות.
+    final ellipsis = RegExp(r'…|\.\.\.');
     final veryLong = List.filled(200, 'מילה').join(' ');
 
     CalendarState withEvents(List<String> titles) =>
@@ -475,7 +477,7 @@ void main() {
           zmanim: const {'sunrise', 'sunset'},
         );
         expect(result.text, contains('כהן'));
-        expect(result.text, isNot(contains('…')));
+        expect(result.text, isNot(contains(ellipsis)));
       });
     }
 
@@ -486,7 +488,7 @@ void main() {
           view: view,
           format: PdfPageFormat.a5.landscape,
         );
-        expect(result.text, contains('…'), reason: view.name);
+        expect(result.text, contains(ellipsis), reason: view.name);
       }
     });
 
@@ -495,7 +497,7 @@ void main() {
         withEvents([List.filled(80, 'מילה').join(' ')]),
         view: CalendarPrintView.day,
       );
-      expect(result.text, contains('…'));
+      expect(result.text, contains(ellipsis));
     });
   });
 }
