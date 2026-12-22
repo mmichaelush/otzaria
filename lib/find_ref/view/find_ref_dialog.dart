@@ -18,6 +18,7 @@ import 'package:otzaria/plugins/view/plugin_search_field_actions.dart';
 import 'package:otzaria/theme/layout_tokens.dart';
 import 'package:otzaria/widgets/feedback/otzaria_empty_state.dart';
 import 'package:otzaria/theme/app_surfaces.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -136,6 +137,12 @@ class _FindRefDialogState extends State<FindRefDialog> {
 
   /// מתחת לגובה דיאלוג זה התחתית נסגרת לטובת שדה ההקלדה.
   static const double _tinyBelowHeight = 300;
+
+  /// צפיפות שורת תוצאה במצומצם: נמוכה ב-8 מ-[VisualDensity.compact] שברגיל.
+  static const _compactResultTileDensity = VisualDensity(
+    horizontal: -2,
+    vertical: -4,
+  );
 
   /// מאגר הפוקוס של החלון; נשמר כאן כי ב-dispose אסור לחפש ב-context.
   late final FocusRepository _focus;
@@ -1209,8 +1216,10 @@ class _FindRefDialogState extends State<FindRefDialog> {
         ? _shownExternalRefs
         : const <PluginFindRefHit>[];
     final totalCount = refs.length + extraRefs.length;
+    final density = AppDensity.of(context);
     return Container(
-      padding: EdgeInsets.all(isShort ? 12 : 16),
+      // במצומצם 8 במקום 12/16.
+      padding: EdgeInsets.all(density.spacing(isShort ? 12 : 16)),
       decoration: BoxDecoration(
         color: AppSurfaces.card(context),
         borderRadius: AppTokens.borderRadiusAll,
@@ -1221,7 +1230,7 @@ class _FindRefDialogState extends State<FindRefDialog> {
         children: [
           if (!isShort) ...[
             _sectionLabel(context.settingsText('מה לאתר')),
-            const SizedBox(height: 8),
+            SizedBox(height: density.spacing(AppTokens.spaceSM)),
           ],
           ListenableBuilder(
             listenable: PluginSearchFieldActionsRegistry.instance,
@@ -1237,7 +1246,9 @@ class _FindRefDialogState extends State<FindRefDialog> {
             hint: context.settingsText('לחיצה תחליף את הטקסט שהוקלד'),
             onApplied: _dispatchSearch,
           ),
-          SizedBox(height: isShort ? 8 : 10),
+          SizedBox(
+            height: density.isCompact ? AppTokens.spaceXS : (isShort ? 8 : 10),
+          ),
           // Wrap ולא Row: בגופן מוגדל הספירה יורדת לשורה שנייה.
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -1548,7 +1559,7 @@ class _FindRefDialogState extends State<FindRefDialog> {
           horizontalPadding,
           0,
           horizontalPadding,
-          8,
+          AppDensity.of(context).spacing(AppTokens.spaceSM),
         ),
         itemCount:
             refs.length +
@@ -1597,11 +1608,13 @@ class _FindRefDialogState extends State<FindRefDialog> {
     final menuButtonKey = _getCommentatorsButtonKey(index);
     final highlighted = isSelected || isChecked;
     final openTab = _openTabShowing(ref);
+    final compact = AppDensity.of(context).isCompact;
 
     // Material (ולא Container צבוע) כדי שהצבע והריפל של ה-ListTile ייראו —
     // ListTile מצייר אותם על ה-Material הקרוב, ורקע שמעליו מסתיר אותם.
     final tile = Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      // בין שורות 6, ובמצומצם 4.
+      padding: EdgeInsets.only(bottom: compact ? AppTokens.spaceXS : 6),
       child: Material(
         color: highlighted
             ? AppSurfaces.selectedRow(colorScheme)
@@ -1620,8 +1633,15 @@ class _FindRefDialogState extends State<FindRefDialog> {
           // selected צובע את כפתור המפרשים ב-primary; שומרים על צבעו הרגיל.
           selectedColor: colorScheme.onSurfaceVariant,
           hoverColor: showButton || openTab != null ? Colors.transparent : null,
-          visualDensity: VisualDensity.compact,
-          contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 4),
+          visualDensity: compact
+              ? _compactResultTileDensity
+              : VisualDensity.compact,
+          contentPadding: EdgeInsetsDirectional.fromSTEB(
+            12,
+            compact ? AppTokens.space2XS : AppTokens.spaceXS,
+            8,
+            compact ? AppTokens.space2XS : AppTokens.spaceXS,
+          ),
           leading: Container(
             width: 36,
             height: 36,
@@ -1747,7 +1767,9 @@ class _FindRefDialogState extends State<FindRefDialog> {
     required bool selected,
     required bool interactive,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: AppTokens.spaceSM),
+    padding: EdgeInsets.only(
+      bottom: AppDensity.of(context).spacing(AppTokens.spaceSM),
+    ),
     child: Material(
       color: selected
           ? AppSurfaces.selectedRow(Theme.of(context).colorScheme)
@@ -2084,6 +2106,7 @@ class _FindRefDialogState extends State<FindRefDialog> {
     // לטובת שדה ההקלדה (הסגירה זמינה ב-X שבכותרת ובלחיצה מחוץ לדיאלוג).
     final isTiny = dialogHeight < _tinyBelowHeight;
     final horizontalPadding = isCompact ? 12.0 : 16.0;
+    final density = AppDensity.of(context);
 
     // הפאנל בגובה קבוע, ולכן הגדלת גופן מעבר לכך הייתה דוחקת את הכותרת
     // והתחתית זו על זו. הכיתוב עדיין גדל, עד גבול שהפריסה נושאת.
@@ -2116,11 +2139,12 @@ class _FindRefDialogState extends State<FindRefDialog> {
                   ),
                 ),
                 child: SingleChildScrollView(
+                  // במצומצם 8 מעל ו-4 מתחת.
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
-                    isShort ? 10 : 16,
+                    density.isCompact ? AppTokens.spaceSM : (isShort ? 10 : 16),
                     horizontalPadding,
-                    isShort ? 8 : 12,
+                    density.spacing(isShort ? 8 : 12),
                   ),
                   child: BlocBuilder<FindRefBloc, FindRefState>(
                     builder: (context, state) =>
