@@ -769,6 +769,12 @@ jobs:
             throw "Bundled flutter_windows.dll ($bundledSha) is not the patched engine ($env:PATCHED_FLUTTER_DLL_SHA256)"
           }
 
+      - name: DIAG show tracked changes after build (throwaway, print only)
+        if: always()
+        shell: pwsh
+        run: |
+          git status --short
+          git diff -- pubspec.lock
       - name: Verify permanent SDK and complete Windows x64 bundle
         shell: pwsh
         run: |
