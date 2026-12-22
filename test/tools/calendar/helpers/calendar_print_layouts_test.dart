@@ -458,7 +458,8 @@ void main() {
     const longTitle = 'ברית מילה אצל משפחת כהן';
     // pdfium מחלץ את "…" כשלוש נקודות.
     final ellipsis = RegExp(r'…|\.\.\.');
-    final veryLong = List.filled(200, 'מילה').join(' ');
+    // ארוכה מכדי להיכנס גם בהקטנה המרבית של עמוד השבוע.
+    final veryLong = List.filled(1000, 'מילה').join(' ');
 
     CalendarState withEvents(List<String> titles) =>
         stateFor(CalendarView.week).copyWith(
