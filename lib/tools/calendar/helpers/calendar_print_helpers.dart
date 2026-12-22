@@ -244,10 +244,13 @@ class _CalendarText {
     );
     final lines = singleLine ? 1 : maxLines;
     if (lines == null) return shaped(text);
-    // טקסט שנחתך מסתיים ב-"…", כדי שלא ייראה שלם.
+    // טקסט שנחתך מסתיים ב-"…", כדי שלא ייראה שלם. חצי שורה עודפת: בלעדיה
+    // עיגול של lineHeight * lines עלול להשמיט את השורה האחרונה, עם ה-"…".
     return pw.LayoutBuilder(
       builder: (context, constraints) => pw.ConstrainedBox(
-        constraints: pw.BoxConstraints(maxHeight: lineHeight(fontSize) * lines),
+        constraints: pw.BoxConstraints(
+          maxHeight: lineHeight(fontSize) * (lines + 0.5),
+        ),
         child: shaped(
           ellipsized(text, fontSize, constraints!.maxWidth, lines),
         ),
