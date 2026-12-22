@@ -215,6 +215,7 @@ class _ExternalSearchResultsSectionState
   @override
   void initState() {
     super.initState();
+    PluginSearchDialogRegistry.instance.addListener(_onPluginRowsChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncWithState(widget.tab.searchBloc.state);
     });
@@ -227,6 +228,7 @@ class _ExternalSearchResultsSectionState
   /// כך שהכתיבה כאן קודמת לו.
   @override
   void dispose() {
+    PluginSearchDialogRegistry.instance.removeListener(_onPluginRowsChanged);
     _listController.dispose();
     widget.tab.externalSearchStatus.value = null;
     super.dispose();
@@ -301,6 +303,12 @@ class _ExternalSearchResultsSectionState
       ofTotalBooks: _visibleResults == null ? null : _summary?.totalBooks,
       failed: _error != null,
     );
+  }
+
+  /// שורה שנעלמה או חזרה באמצע חיפוש: המדור מתנקה, או מחפש שוב לפי הבחירה
+  /// ששמורה בטאב.
+  void _onPluginRowsChanged() {
+    if (mounted) _syncWithState(widget.tab.searchBloc.state);
   }
 
   void _syncWithState(SearchState state) {

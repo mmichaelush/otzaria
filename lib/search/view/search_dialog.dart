@@ -2021,7 +2021,9 @@ class _SearchDialogState extends State<SearchDialog> {
       pluginInvocationContext: () => _query.pluginInvocationContext(
         library: _library,
         scopeSelection: _scopeSelection,
-        pluginSelections: _allPluginSearchSelections(),
+        pluginSelections: _pluginSearchDialogRegistry.withoutBlockedAreas(
+          _allPluginSearchSelections(),
+        ),
       ),
     );
 

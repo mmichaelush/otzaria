@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:otzaria/plugins/declarative/models/declarative_program.dart';
 import 'package:otzaria/plugins/models/plugin_toolbar_item.dart';
+import 'package:otzaria/plugins/models/plugin_ui_area.dart';
+import 'package:otzaria/plugins/services/plugin_ui_area_access.dart';
 import 'package:otzaria/plugins/utils/plugin_toolbar_actions.dart';
 import 'package:otzaria/widgets/misc/app_popup_menu.dart';
 import 'package:otzaria/widgets/navigation/responsive_action_bar.dart';
@@ -12,6 +14,8 @@ import 'package:otzaria_icons/otzaria_icons.dart';
 import 'package:otzaria/core/windowing/app_window_keys.dart';
 import 'package:otzaria/plugins/services/plugin_page_launcher.dart';
 import 'package:otzaria/plugins/services/plugin_runtime_dispatcher.dart';
+
+import '../ui_area_test_support.dart';
 
 void main() {
   Future<Map<String, dynamic>> emptyLocation() async => const {};
@@ -415,5 +419,29 @@ void main() {
     expect(toolbarFor('text', 'user'), ['Mark']);
     expect(toolbarFor('docx', 'library'), ['Mark']);
     expect(toolbarFor('text', null), ['Mark']);
+  });
+
+  test('תוסף שחסום בתפריט "עוד פעולות" נשאר בסרגל בלבד', () async {
+    const item = PluginToolbarItem(id: 'mark', title: 'Mark');
+    final access = PluginUiAreaAccess.forTesting();
+    addTearDown(access.dispose);
+    await access.setAllowed(
+      MemoryUiAreaRepository(),
+      'blocked',
+      PluginUiArea.overflowMenus,
+      allowed: false,
+    );
+
+    final actions = buildPluginToolbarActions(
+      records: const [('blocked', item), ('open', item)],
+      context: 'reader-text',
+      compact: false,
+      locationPayload: emptyLocation,
+      areaAccess: access,
+    );
+
+    expect(actions.map((action) => action.canOverflow), [false, true]);
+    expect(actions.first.tooltip, 'Mark');
+    expect(actions.first.onPressed, isNotNull);
   });
 }
