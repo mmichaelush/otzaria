@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:otzaria/utils/file/file_picker_dialog_options.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
@@ -134,7 +136,22 @@ class SettingsCard extends StatelessWidget {
 
 // ── Helpers לטיפוגרפיה אחידה ──────────────────────────────────────────────────
 
-/// כותרת שורת הגדרה: שורה אחת כרגיל; עד שתי שורות רק בחלון צר או בטקסט
+/// הרוחב שהשורה קיבלה בפועל, ל-[_SettingTitle]: שורה בחלונית צרה בתוך חלון
+/// רחב היא צרה, גם כשהחלון עצמו לא.
+class _SettingRowWidth extends InheritedWidget {
+  const _SettingRowWidth({required this.width, required super.child});
+
+  final double width;
+
+  static double? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SettingRowWidth>()?.width;
+
+  @override
+  bool updateShouldNotify(_SettingRowWidth oldWidget) =>
+      width != oldWidget.width;
+}
+
+/// כותרת שורת הגדרה: שורה אחת כרגיל; עד שתי שורות רק בשורה צרה או בטקסט
 /// מוגדל, כדי שלא תיקטע ב"..." אחרי מילה אחת.
 Widget _settingTitle(String text, {bool narrowHost = false}) =>
     _SettingTitle(text, narrowHost: narrowHost);
@@ -148,14 +165,18 @@ class _SettingTitle extends StatelessWidget {
   /// שורות — ברוחב המינימלי של חלונית צפה שתיים לא מספיקות.
   final bool narrowHost;
 
-  /// מתחת לרוחב הזה (חלון צר) מותר לכותרת לעבור לשתי שורות.
+  /// שורה או חלון צרים מזה: מותר לכותרת לעבור לשתי שורות.
   static const double _narrowWidth = 600;
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final scaled = media.textScaler.scale(14) / 14 > 1.05;
-    final twoLines = media.size.width < _narrowWidth || scaled;
+    final width = math.min(
+      media.size.width,
+      _SettingRowWidth.maybeOf(context) ?? double.infinity,
+    );
+    final twoLines = width < _narrowWidth || scaled;
     return Text(
       text,
       style: AppTextStyles.settingTitle,
@@ -675,16 +696,19 @@ class SettingsActionTile extends StatelessWidget {
     if (stacked) return _buildColumnLayout(context);
     if (!responsiveActions) return _buildListTile();
     return LayoutBuilder(
-      builder: (context, constraints) =>
-          (columnBelowWidth != null &&
-                  constraints.maxWidth < columnBelowWidth!) ||
-              _wouldTextOverflow(
-                constraints.maxWidth,
-                Directionality.of(context),
-                MediaQuery.textScalerOf(context),
-              )
-          ? _buildColumnLayout(context)
-          : _buildListTile(),
+      builder: (context, constraints) => _SettingRowWidth(
+        width: constraints.maxWidth,
+        child:
+            (columnBelowWidth != null &&
+                    constraints.maxWidth < columnBelowWidth!) ||
+                _wouldTextOverflow(
+                  constraints.maxWidth,
+                  Directionality.of(context),
+                  MediaQuery.textScalerOf(context),
+                )
+            ? _buildColumnLayout(context)
+            : _buildListTile(),
+      ),
     );
   }
 }
@@ -832,9 +856,12 @@ class _SettingsSwitchTileState extends State<SettingsSwitchTile> {
       // של החלונית גם זה לא מספיק: המתג יורד לשורה משלו, בהזחה של הטקסט,
       // והאייקון נשאר (issue #7664).
       child: LayoutBuilder(
-        builder: (context, constraints) => _buildTile(
-          narrow: constraints.maxWidth < _iconlessBelowWidth,
-          stacked: constraints.maxWidth < _stackedBelowWidth,
+        builder: (context, constraints) => _SettingRowWidth(
+          width: constraints.maxWidth,
+          child: _buildTile(
+            narrow: constraints.maxWidth < _iconlessBelowWidth,
+            stacked: constraints.maxWidth < _stackedBelowWidth,
+          ),
         ),
       ),
     );
@@ -1130,24 +1157,27 @@ class _SettingsSegmentedTileState<T> extends State<SettingsSegmentedTile<T>> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ListTile(
-                leading: _buildSettingIcon(
-                  _leadingIcons.icon,
-                  _leadingIcons.rtlIcon,
-                  widget.iconColor,
+              _SettingRowWidth(
+                width: constraints.maxWidth,
+                child: ListTile(
+                  leading: _buildSettingIcon(
+                    _leadingIcons.icon,
+                    _leadingIcons.rtlIcon,
+                    widget.iconColor,
+                  ),
+                  title: _settingTitle(
+                    widget.title,
+                    narrowHost:
+                        constraints.maxWidth <
+                        _SettingsSwitchTileState._iconlessBelowWidth,
+                  ),
+                  subtitle: _resolvedSubtitle != null
+                      ? _settingSubtitle(
+                          _resolvedSubtitle!,
+                          emphasis: _resolvedSubtitleEmphasis,
+                        )
+                      : null,
                 ),
-                title: _settingTitle(
-                  widget.title,
-                  narrowHost:
-                      constraints.maxWidth <
-                      _SettingsSwitchTileState._iconlessBelowWidth,
-                ),
-                subtitle: _resolvedSubtitle != null
-                    ? _settingSubtitle(
-                        _resolvedSubtitle!,
-                        emphasis: _resolvedSubtitleEmphasis,
-                      )
-                    : null,
               ),
               Padding(
                 padding: EdgeInsetsDirectional.only(
