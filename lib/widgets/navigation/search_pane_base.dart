@@ -6,7 +6,9 @@ import 'package:otzaria_icons/otzaria_icons.dart';
 import 'package:otzaria/widgets/feedback/otzaria_empty_state.dart';
 import 'package:otzaria/widgets/navigation/nav_panel_search.dart';
 import 'package:otzaria/widgets/text/otzaria_search_field.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_motion.dart';
+import 'package:otzaria/theme/app_tokens.dart';
 
 /// השהיה לפני שהקלדה מפעילה חיפוש. סריקה על כל תו מקפיאה את ההקלדה
 /// בספרים גדולים; אותו ערך שבו משתמש [FindRefBloc].
@@ -142,9 +144,13 @@ class _SearchPaneBaseState extends State<SearchPaneBase> {
       onArrowDown: widget.onArrowDown,
       onArrowUp: widget.onArrowUp,
     );
+    final density = AppDensity.of(context);
     final searchField = Padding(
       key: const ValueKey('searchField'),
-      padding: const EdgeInsets.all(8.0),
+      padding: EdgeInsets.symmetric(
+        horizontal: AppTokens.spaceSM,
+        vertical: density.spacing(AppTokens.spaceSM),
+      ),
       child: Focus(
         canRequestFocus: false,
         onKeyEvent: (node, event) =>
@@ -211,9 +217,9 @@ class _SearchPaneBaseState extends State<SearchPaneBase> {
         ),
         if (shouldShowToolbarRow)
           Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: 4.0,
-              horizontal: 16.0,
+            padding: EdgeInsets.symmetric(
+              vertical: density.spacing(AppTokens.spaceXS),
+              horizontal: AppTokens.spaceMD,
             ),
             child: Row(
               children: [
@@ -236,7 +242,7 @@ class _SearchPaneBaseState extends State<SearchPaneBase> {
               ],
             ),
           ),
-        const SizedBox(height: 4),
+        SizedBox(height: density.spacing(AppTokens.spaceXS)),
         Expanded(
           child: Material(
             color: Colors.transparent,
