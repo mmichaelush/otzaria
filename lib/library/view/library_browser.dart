@@ -1300,10 +1300,20 @@ class _LibraryBrowserState extends State<LibraryBrowser>
     chipBuilder: (context, item, isSelected) {
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
+      // במגע הצ'יפ נשאר בגודלו גם במצומצם (§2.5.6).
+      final dense =
+          AppDensity.of(context).isCompact && !BarButton.isTouch(context);
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
         child: Chip(
           label: Text(labelBuilder(item)),
+          visualDensity: dense ? VisualDensity.compact : null,
+          padding: dense
+              ? const EdgeInsets.symmetric(
+                  horizontal: AppTokens.spaceSM,
+                  vertical: AppTokens.space2XS,
+                )
+              : null,
           backgroundColor: isSelected ? colors.secondaryContainer : null,
           labelStyle: theme.textTheme.labelSmall?.copyWith(
             color: isSelected ? colors.onSecondaryContainer : null,
