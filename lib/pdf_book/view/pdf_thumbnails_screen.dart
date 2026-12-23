@@ -65,6 +65,21 @@ class ThumbnailsView extends StatefulWidget {
   static double itemExtentFor(AppDensity density) =>
       itemHeightFor(density) + 2 * itemMarginFor(density);
 
+  /// רוחב הרשימה שממנו נכנסות במצומצם שתי תמונות זו לצד זו בלי להתכווץ: עמוד
+  /// A4 בגובה 146 הוא 103, ועם השוליים 111.
+  static const double _twoColumnsMinWidth = 260;
+
+  /// מספר העמודות לפי רוחב הרשימה: אחת, ובמצומצם שתיים מ-260. ספר שעמודיו
+  /// לרוחב ([portraitPages] כבוי) נשאר בעמודה אחת: בחצי רוחב התמונות היו קטנות.
+  @visibleForTesting
+  static int columnsFor(
+    AppDensity density, {
+    required double width,
+    bool portraitPages = true,
+  }) => density.isCompact && portraitPages && width >= _twoColumnsMinWidth
+      ? 2
+      : 1;
+
   @override
   State<ThumbnailsView> createState() => _ThumbnailsViewState();
 }
@@ -82,7 +97,8 @@ class _ThumbnailsViewState extends State<ThumbnailsView>
   PdfThumbnailCache get _thumbnailCache =>
       widget.thumbnailCache ?? (_ownCache ??= createPdfThumbnailCache());
 
-  AppDensity? _density;
+  /// הפריסה של הבנייה האחרונה; null עד הבנייה הראשונה.
+  ({double itemExtent, int columns})? _layout;
 
   @override
   bool get wantKeepAlive => true;
@@ -98,30 +114,44 @@ class _ThumbnailsViewState extends State<ThumbnailsView>
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final density = AppDensity.of(context);
-    final previous = _density;
-    _density = density;
-    if (previous == null || previous == density) return;
+  /// מעדכן את [_layout]. כשגובה הפריט או מספר העמודות השתנו (צפיפות, גרירת
+  /// רוחב החלונית), מה שהיה במרכז החלונית נשאר במרכז, גם כשהמשתמש גלל הרחק
+  /// מהעמוד הנוכחי.
+  void _updateLayout(({double itemExtent, int columns}) layout) {
+    final previous = _layout;
+    _layout = layout;
+    if (previous == null || previous == layout) return;
     // בראש הרשימה נשארים בראש.
     if (!_scrollController.hasClients || _scrollController.offset <= 0) return;
-    // גובה הפריט השתנה: מה שהיה במרכז החלונית נשאר במרכז, גם כשהמשתמש גלל
-    // הרחק מהעמוד הנוכחי.
-    final half = _scrollController.position.viewportDimension / 2;
-    final center =
-        (_scrollController.position.pixels + half) /
-        ThumbnailsView.itemExtentFor(previous);
+    final position = _scrollController.position;
+    final centerRow =
+        (position.pixels + position.viewportDimension / 2) /
+        previous.itemExtent;
+    final double newCenterRow;
+    if (previous.columns == layout.columns) {
+      newCenterRow = centerRow;
+    } else {
+      final row = centerRow.floor();
+      final first = row * previous.columns;
+      final page = _anchorPageIndex(first, first + previous.columns);
+      newCenterRow = page ~/ layout.columns + (centerRow - row);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) return;
+      if (!mounted || _layout != layout || !_scrollController.hasClients) {
+        return;
+      }
       final position = _scrollController.position;
       position.jumpTo(
-        (center * ThumbnailsView.itemExtentFor(density) -
-                position.viewportDimension / 2)
+        (newCenterRow * layout.itemExtent - position.viewportDimension / 2)
             .clamp(0.0, position.maxScrollExtent),
       );
     });
+  }
+
+  /// העמוד שמייצג את השורה [first]..[end]: הנוכחי אם הוא בה, אחרת הראשון.
+  int _anchorPageIndex(int first, int end) {
+    final current = (_currentPage ?? 0) - 1;
+    return current >= first && current < end ? current : first;
   }
 
   @override
@@ -181,12 +211,13 @@ class _ThumbnailsViewState extends State<ThumbnailsView>
     }
     final currentPage = widget.controller?.pageNumber;
     if (currentPage == null || _lastScrolledPage == currentPage) return;
-    if (!_scrollController.hasClients) return;
+    final layout = _layout;
+    if (!_scrollController.hasClients || layout == null) return;
 
-    final itemExtent = ThumbnailsView.itemExtentFor(AppDensity.of(context));
+    final itemExtent = layout.itemExtent;
     final viewportHeight = _scrollController.position.viewportDimension;
     final target =
-        itemExtent * (currentPage - 1) -
+        itemExtent * ((currentPage - 1) ~/ layout.columns) -
         (viewportHeight / 2) +
         (itemExtent / 2);
     final offset = target.clamp(
@@ -229,6 +260,10 @@ class _ThumbnailsViewState extends State<ThumbnailsView>
   }
 
   Widget _buildThumbnails(BuildContext context, PdfDocument? document) {
+    final pages = document?.pages ?? const <PdfPage>[];
+    // ספר סרוק הוא בדרך כלל אחיד, והעמוד הראשון נטען ראשון.
+    final portraitPages =
+        pages.isEmpty || pages.first.width <= pages.first.height;
     final density = AppDensity.of(context);
     final margin = ThumbnailsView.itemMarginFor(density);
     final itemHeight = ThumbnailsView.itemHeightFor(density);
@@ -243,61 +278,78 @@ class _ThumbnailsViewState extends State<ThumbnailsView>
         }
         return false;
       },
-      child: ListView.builder(
-        key: const PageStorageKey('pdfThumbnails'),
-        controller: _scrollController,
-        itemExtent: ThumbnailsView.itemExtentFor(density),
-        itemCount: document?.pages.length ?? 0,
-        itemBuilder: (context, index) {
-          final currentPage = _currentPage;
-          final shown = currentPage == null
-              ? null
-              : widget.shownPagesFor?.call(currentPage) ??
-                    (
-                      startPage: currentPage,
-                      endPageExclusive: currentPage + 1,
-                    );
-          final isSelected =
-              shown != null &&
-              index + 1 >= shown.startPage &&
-              index + 1 < shown.endPageExclusive;
-          return Container(
-            margin: EdgeInsets.all(margin),
-            height: itemHeight,
-            decoration: isSelected
-                ? BoxDecoration(
-                    color: Theme.of(context).colorScheme.secondaryContainer,
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
-                    borderRadius: AppTokens.borderRadiusAll,
-                  )
-                : null,
-            child: Column(
-              children: [
-                // Flexible: בהגדלת טקסט מספר העמוד גבוה יותר, והתמונה מתכווצת.
-                Flexible(
-                  child: SizedBox(
-                    height: thumbHeight,
-                    child: InkWell(
-                      onTap: () =>
-                          widget.onNavigateToPage?.call(index + 1) ??
-                          widget.controller?.goToPage(
-                            pageNumber: index + 1,
-                            anchor: PdfPageAnchor.top,
-                          ),
-                      child: document == null || !widget.isPaneOpen
-                          ? const SizedBox()
-                          : _PageThumbnail(
-                              page: document.pages[index],
-                              cache: _thumbnailCache,
-                            ),
-                    ),
-                  ),
-                ),
-                Text('${index + 1}'),
-              ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final layout = (
+            itemExtent: ThumbnailsView.itemExtentFor(density),
+            columns: ThumbnailsView.columnsFor(
+              density,
+              width: constraints.maxWidth,
+              portraitPages: portraitPages,
             ),
+          );
+          _updateLayout(layout);
+          // גם עמודה אחת היא רשת, כדי שמעבר בין אחת לשתיים לא יבנה מחדש.
+          return GridView.builder(
+            key: const PageStorageKey('pdfThumbnails'),
+            controller: _scrollController,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: layout.columns,
+              mainAxisExtent: layout.itemExtent,
+            ),
+            itemCount: pages.length,
+            itemBuilder: (context, index) {
+              final currentPage = _currentPage;
+              final shown = currentPage == null
+                  ? null
+                  : widget.shownPagesFor?.call(currentPage) ??
+                        (
+                          startPage: currentPage,
+                          endPageExclusive: currentPage + 1,
+                        );
+              final isSelected =
+                  shown != null &&
+                  index + 1 >= shown.startPage &&
+                  index + 1 < shown.endPageExclusive;
+              return Container(
+                margin: EdgeInsets.all(margin),
+                height: itemHeight,
+                decoration: isSelected
+                    ? BoxDecoration(
+                        color: Theme.of(context).colorScheme.secondaryContainer,
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                        borderRadius: AppTokens.borderRadiusAll,
+                      )
+                    : null,
+                child: Column(
+                  children: [
+                    // Flexible: בהגדלת טקסט מספר העמוד גבוה יותר, והתמונה מתכווצת.
+                    Flexible(
+                      child: SizedBox(
+                        height: thumbHeight,
+                        child: InkWell(
+                          onTap: () =>
+                              widget.onNavigateToPage?.call(index + 1) ??
+                              widget.controller?.goToPage(
+                                pageNumber: index + 1,
+                                anchor: PdfPageAnchor.top,
+                              ),
+                          child: document == null || !widget.isPaneOpen
+                              ? const SizedBox()
+                              : _PageThumbnail(
+                                  page: document.pages[index],
+                                  cache: _thumbnailCache,
+                                ),
+                        ),
+                      ),
+                    ),
+                    Text('${index + 1}'),
+                  ],
+                ),
+              );
+            },
           );
         },
       ),
