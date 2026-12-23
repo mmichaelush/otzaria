@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -59,6 +61,15 @@ class _ShortcutDropDownTileState extends State<ShortcutDropDownTile> {
     ),
   ];
 
+  static const double _fieldWidth = 220;
+
+  /// מתחת לרוחב הזה השדה יורד מתחת לכותרת. ב-440 נשארים לכותרת, אחרי השדה
+  /// והאייקון, כ-170, וזה מספיק לשמות הפעולות. גדל עם הטקסט.
+  static const double _stackedBelowWidth = 440;
+
+  /// מכאן ומעלה הכותרת והשדה מתחלקים בשורה חצי-חצי.
+  static const double _halvesFromWidth = 620;
+
   @override
   Widget build(BuildContext context) {
     // האזנה לשינויים בקיצורים — מבטיחה שה-dropdown יציג את הערך החדש
@@ -105,14 +116,23 @@ class _ShortcutDropDownTileState extends State<ShortcutDropDownTile> {
           ShortcutHelper.formatShortcutForDisplay(currentValue);
     }
 
+    final density = AppDensity.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: density.listRowPadding,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const compactBelow = 620.0;
-          final isCompact = constraints.maxWidth < compactBelow;
+          final width = constraints.maxWidth;
+          final stacked =
+              width <
+              math.min(
+                MediaQuery.textScalerOf(context).scale(_stackedBelowWidth),
+                _halvesFromWidth,
+              );
+          // מתחת לרוחב הזה חצי השורה צר מהשדה: השדה לוקח את רוחבו, והכותרת
+          // את כל השאר.
+          final halves = width >= _halvesFromWidth;
           final field = SizedBox(
-            width: isCompact ? double.infinity : 220,
+            width: stacked ? double.infinity : _fieldWidth,
             child: AppDropdownField<String>(
               key: ValueKey('${widget.settingKey}_$currentValue'),
               value: currentValue,
@@ -129,53 +149,55 @@ class _ShortcutDropDownTileState extends State<ShortcutDropDownTile> {
             ),
           );
 
-          final titleSection = Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (widget.leading != null) ...[
-                  widget.leading!,
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.title, style: AppTextStyles.settingTitle),
-                      if (widget.subtitle != null &&
-                          widget.subtitle!.trim().isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.subtitle!,
-                          style: AppTextStyles.settingSubtitle,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+          final titleSection = Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.leading != null) ...[
+                widget.leading!,
+                const SizedBox(width: 12),
               ],
-            ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.title, style: AppTextStyles.settingTitle),
+                    if (widget.subtitle != null &&
+                        widget.subtitle!.trim().isNotEmpty) ...[
+                      SizedBox(height: density.spacing(AppTokens.spaceXS)),
+                      Text(
+                        widget.subtitle!,
+                        style: AppTextStyles.settingSubtitle,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           );
 
-          if (isCompact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(children: [titleSection]),
-                const SizedBox(height: 12),
-                field,
-              ],
-            );
-          }
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          // Flex אחד לשני המצבים: כשהחלון עובר את הסף, השדה שומר על הפוקוס.
+          return Flex(
+            direction: stacked ? Axis.vertical : Axis.horizontal,
+            mainAxisSize: stacked ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: stacked
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.center,
             children: [
-              titleSection,
-              const SizedBox(width: 16),
               Flexible(
+                flex: stacked ? 0 : 1,
+                fit: FlexFit.tight,
+                child: titleSection,
+              ),
+              SizedBox.square(
+                dimension: stacked
+                    ? density.spacing(AppTokens.spaceSMD)
+                    : AppTokens.spaceMD,
+              ),
+              Flexible(
+                flex: halves ? 1 : 0,
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
+                  heightFactor: 1,
                   child: field,
                 ),
               ),
