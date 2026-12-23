@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_surfaces.dart';
+import 'package:otzaria/theme/app_tokens.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:otzaria_icons/otzaria_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -181,6 +183,8 @@ class _PluginInstallScreenState extends State<PluginInstallScreen> {
     final hasPermissions = _orderedPermissions.isNotEmpty;
     final colorScheme = Theme.of(context).colorScheme;
     final isUpdate = widget.isUpdate;
+    final density = AppDensity.of(context);
+    final gap = density.panelPadding;
 
     return AppDialogFrame(
       size: AppDialogSize.medium,
@@ -230,24 +234,24 @@ class _PluginInstallScreenState extends State<PluginInstallScreen> {
             ],
           ),
 
-          const SizedBox(height: 16),
+          SizedBox(height: gap),
 
           // ===== באנר בולט: בקשת טעינה אוטומטית עם עליית האפליקציה =====
           if (_requestsRunOnStartup) ...[
             _BackgroundActivationBanner(manifest: widget.manifest),
-            const SizedBox(height: 16),
+            SizedBox(height: gap),
           ],
 
           if (widget.manifest.headless &&
               (_requestsRunOnStartup ||
                   _showsPermission(pluginStartupContributionsPermission))) ...[
             const _HeadlessBanner(),
-            const SizedBox(height: 16),
+            SizedBox(height: gap),
           ],
 
           if (_requestsKeepAlive) ...[
             const _KeepAliveBanner(),
-            const SizedBox(height: 16),
+            SizedBox(height: gap),
           ],
 
           // ===== הרשאות =====
@@ -294,7 +298,7 @@ class _PluginInstallScreenState extends State<PluginInstallScreen> {
                 ],
               ),
             if (isUpdate && _revokedPermissions.isNotEmpty) ...[
-              if (_visiblePermissions.isNotEmpty) const SizedBox(height: 16),
+              if (_visiblePermissions.isNotEmpty) SizedBox(height: gap),
               SettingsCard(
                 title: 'הרשאות כבויות',
                 subtitle:
@@ -308,7 +312,7 @@ class _PluginInstallScreenState extends State<PluginInstallScreen> {
             ],
           ],
 
-          const SizedBox(height: 32),
+          SizedBox(height: density.isCompact ? AppTokens.spaceMD : 32),
         ],
       ),
     );
