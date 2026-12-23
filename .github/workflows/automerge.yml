@@ -31,7 +31,7 @@ jobs:
        ((github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') ||
         (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'dev' &&
          github.event.workflow_run.name == 'Flutter Tests') ||
-        (github.event.workflow_run.name == 'CI required' && github.event.workflow_run.conclusion == 'success' &&
+        (github.event.workflow.name == 'CI required' && github.event.workflow_run.conclusion == 'success' &&
          github.event.workflow_run.display_title != 'CI required (in_progress)')))
     runs-on: ubuntu-latest
     # כל workflow שמסתיים על אותו head מפעיל חיפוש; רק האחרון רלוונטי, ושאר החיפושים תופסים runner לשווא.
@@ -50,7 +50,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_EVENT: ${{ github.event.workflow_run.event }}
-          RUN_NAME: ${{ github.event.workflow_run.name }}
+          # workflow_run.name הוא ה-run-name כשהוא מוגדר, ול-CI required יש.
+          RUN_NAME: ${{ github.event.workflow.name }}
         run: |
           set -euo pipefail
           R=$GITHUB_REPOSITORY
@@ -172,10 +173,10 @@ jobs:
             esac
 
             # בוחרים ריצה עדכנית לכל workflow ואירוע, בלי לאחד jobs של workflows שונים.
-            # ריצות של automerge ושל CI required אינן CI: ריצה שנכשלה, או שבוטלה לטובת חדשה, הייתה חוסמת את ה-PR לתמיד.
+            # ריצות של automerge ושל CI required (והבקשה שלו) אינן CI: ריצה שנכשלה, או שבוטלה לטובת חדשה, הייתה חוסמת את ה-PR לתמיד.
             # התוצאה של CI required נבדקת למטה, בסטטוס.
             workflows=$(gh api --paginate "repos/$R/actions/runs?head_sha=$head&per_page=100" \
-              --jq '.workflow_runs[] | select(.path | IN(".github/workflows/automerge.yml", ".github/workflows/ci_required.yml") | not)
+              --jq '.workflow_runs[] | select(.path | IN(".github/workflows/automerge.yml", ".github/workflows/ci_required.yml", ".github/workflows/ci_required_request.yml") | not)
                 | {workflow_id, event, run_number, name, status, conclusion, check_suite_id}' \
               | jq -s 'group_by([.workflow_id, .event]) | map(max_by(.run_number))')
             waiting=$(jq -r '.[] | select(.status != "completed" or (.conclusion | IN("success", "skipped", "neutral") | not)) | .name' <<< "$workflows")
