@@ -8,6 +8,7 @@ import 'package:otzaria/semantic_search/models/semantic_failure.dart';
 import 'package:otzaria/semantic_search/models/semantic_mode_gate.dart';
 import 'package:otzaria/semantic_search/view/semantic_progress_text.dart';
 import 'package:otzaria/settings/l10n/settings_l10n_exports.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_surfaces.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 import 'package:otzaria/widgets/controls/action_buttons.dart';
@@ -85,16 +86,17 @@ class SemanticModePanel extends StatelessWidget {
     }
     if (!availability.consentGranted) return _buildConsentCard(context);
     final preview = isSemanticDebugPreview(availability, debug: debug);
+    final gap = AppDensity.of(context).spacing(AppTokens.spaceSMD);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_statusPhases.contains(availability.phase)) ...[
           _buildStatusCard(context),
-          const SizedBox(height: 12),
+          SizedBox(height: gap),
         ],
         if (preview) ...[
           const SemanticDebugPreviewBanner(),
-          const SizedBox(height: 12),
+          SizedBox(height: gap),
         ],
         if (availability.isUsable || preview) _buildSearchForm(context),
       ],
@@ -108,7 +110,7 @@ class SemanticModePanel extends StatelessWidget {
     return Container(
       key: key,
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
       decoration: BoxDecoration(
         color: AppSurfaces.card(context),
         borderRadius: AppTokens.borderRadiusAll,
@@ -120,6 +122,7 @@ class SemanticModePanel extends StatelessWidget {
 
   Widget _buildConsentCard(BuildContext context) {
     final theme = Theme.of(context);
+    final density = AppDensity.of(context);
     return _card(
       context,
       key: const ValueKey('semantic-consent-card'),
@@ -144,14 +147,14 @@ class SemanticModePanel extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: density.titleContentGap),
           Text(
             context.settingsText(
               kSemanticSearchConsentTemplate,
             ),
             style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: density.spacing(AppTokens.spaceMD)),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -282,7 +285,9 @@ class SemanticModePanel extends StatelessWidget {
             ],
           ),
           if (showsProgress) ...[
-            const SizedBox(height: 12),
+            SizedBox(
+              height: AppDensity.of(context).spacing(AppTokens.spaceSMD),
+            ),
             LinearProgressIndicator(
               value: availability.phase == SemanticAvailabilityPhase.installing
                   ? null
@@ -296,6 +301,7 @@ class SemanticModePanel extends StatelessWidget {
 
   Widget _buildSearchForm(BuildContext context) {
     final theme = Theme.of(context);
+    final gap = AppDensity.of(context).spacing(AppTokens.spaceSM);
     return Column(
       key: const ValueKey('semantic-search-form'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -336,12 +342,12 @@ class SemanticModePanel extends StatelessWidget {
           ),
           onSubmitted: (_) => onSubmit(),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: gap),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: gap,
+            runSpacing: gap,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (onScopeChanged case final onScopeChanged?)
@@ -395,7 +401,7 @@ class SemanticModePanel extends StatelessWidget {
           ),
         ),
         if (isWholeLibraryScope(scopeSelection)) ...[
-          const SizedBox(height: 8),
+          SizedBox(height: gap),
           SemanticNarrowScopeHint(
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,

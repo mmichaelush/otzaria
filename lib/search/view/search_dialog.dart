@@ -2376,8 +2376,12 @@ class _SearchDialogState extends State<SearchDialog> {
 
   Widget _buildFooter() {
     final provider = TantivyDataProvider.instance;
+    final density = AppDensity.of(context);
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 24, 14),
+      // במצומצם הקצה מיושר לריפוד הגוף (16), והגובה צמוד לכפתורים.
+      padding: density.isCompact
+          ? const EdgeInsetsDirectional.fromSTEB(8, 4, 16, 8)
+          : const EdgeInsetsDirectional.fromSTEB(16, 10, 24, 14),
       child: Row(
         children: [
           BlocBuilder<SearchBloc, SearchState>(
@@ -2451,9 +2455,9 @@ class _SearchDialogState extends State<SearchDialog> {
     final dialogHeight = screenHeight < _fillWindowBelowHeight
         ? screenHeight - 24
         : (screenHeight * 0.84).clamp(500.0, 720.0);
-    final horizontalPadding = isCompact ? 16.0 : 24.0;
     // ריווח בין הפקדים לפי הצפיפות (במצומצם צעד אחד למטה).
     final density = AppDensity.of(context);
+    final horizontalPadding = isCompact ? 16.0 : density.dialogPadding.left;
 
     return BlocProvider.value(
       value: _searchTab.searchBloc,
