@@ -9,6 +9,7 @@ import 'package:otzaria/personal_notes/widgets/personal_note_content_view.dart';
 import 'package:otzaria/personal_notes/widgets/personal_note_editor.dart';
 import 'package:otzaria/personal_notes/widgets/inline_note_editor.dart';
 import 'package:otzaria/personal_notes/widgets/personal_note_editor_dialog.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_motion.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 import 'package:otzaria/widgets/controls/app_icon_button.dart';
@@ -246,11 +247,12 @@ class _NoteTileState extends State<NoteTile> {
 
     // כרטיס מעוגל, מוזח פנימה מקצות החלונית, ברקע [backgroundColor] (בלעדיו
     // שקוף); כותרת ותוכן הם יחידה אחת, והריחוף והלחיצה נצבעים עליו. בין
-    // כרטיסים אין קו: הריפוד האנכי (spaceXS מכל צד) נותן רווח של spaceSM.
+    // כרטיסים אין קו: הריפוד האנכי (spaceXS מכל צד) נותן רווח של spaceSM,
+    // ובמצומצם spaceXS.
     return Padding(
-      padding: const EdgeInsets.symmetric(
+      padding: EdgeInsets.symmetric(
         horizontal: AppTokens.spaceSM,
-        vertical: AppTokens.spaceXS,
+        vertical: AppDensity.of(context).spacing(AppTokens.spaceXS),
       ),
       // Material לכל שורה ולא Ink: ה-ink נצבע על ה-Material הקרוב, ובחלונית
       // זה ה-Material שמחוץ לרשימה, שלא נצבע מחדש כשהשורה זזה.
@@ -302,50 +304,60 @@ class _NoteTileState extends State<NoteTile> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(AppTokens.spaceSM),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.note.title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+    final density = AppDensity.of(context);
+    return ConstrainedBox(
+      // כל הכותרת נלחצת: במצומצם היא נעצרת ביעד הלחיצה (§2.5.6).
+      constraints: BoxConstraints(
+        minHeight: density.isCompact ? AppDensity.minTapTarget(context) : 0,
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppTokens.spaceSM,
+          vertical: density.spacing(AppTokens.spaceSM),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.note.title,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (widget.subtitle != null) ...[
-                  const SizedBox(height: 4),
-                  widget.subtitle!,
+                  if (widget.subtitle != null) ...[
+                    const SizedBox(height: 4),
+                    widget.subtitle!,
+                  ],
+                  if (widget.note.tags.isNotEmpty) ...[
+                    const SizedBox(height: AppTokens.spaceXS),
+                    MetaChip(
+                      label: widget.note.tags.join(' · '),
+                      tooltip: widget.note.tags.join(' · '),
+                      icon: FluentIcons.tag_24_regular,
+                      size: MetaChipSize.small,
+                    ),
+                  ],
                 ],
-                if (widget.note.tags.isNotEmpty) ...[
-                  const SizedBox(height: AppTokens.spaceXS),
-                  MetaChip(
-                    label: widget.note.tags.join(' · '),
-                    tooltip: widget.note.tags.join(' · '),
-                    icon: FluentIcons.tag_24_regular,
-                    size: MetaChipSize.small,
-                  ),
-                ],
-              ],
+              ),
             ),
-          ),
-          _NoteActions(
-            onEdit: _startInlineEdit,
-            onDelete: widget.onDelete,
-            isExpanded: _isExpanded,
-            onToggleExpansion: () {
-              setState(() {
-                _isExpanded = !_isExpanded;
-              });
-            },
-            extraAction: widget.extraAction,
-          ),
-        ],
+            _NoteActions(
+              onEdit: _startInlineEdit,
+              onDelete: widget.onDelete,
+              isExpanded: _isExpanded,
+              onToggleExpansion: () {
+                setState(() {
+                  _isExpanded = !_isExpanded;
+                });
+              },
+              extraAction: widget.extraAction,
+            ),
+          ],
+        ),
       ),
     );
   }

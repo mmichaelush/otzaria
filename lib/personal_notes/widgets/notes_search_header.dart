@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:otzaria_icons/otzaria_icons.dart';
-import 'package:otzaria/theme/app_tokens.dart';
+import 'package:otzaria/theme/theme_exports.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -93,8 +93,9 @@ class _NotesSearchHeaderState extends State<NotesSearchHeader> {
         final visibleNotes =
             filtered.locatedNotes.length + filtered.missingNotes.length;
 
+        final gap = AppDensity.of(context).spacing(AppTokens.spaceSM);
         return Padding(
-          padding: const EdgeInsets.all(8.0),
+          padding: EdgeInsets.all(gap),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -138,7 +139,7 @@ class _NotesSearchHeaderState extends State<NotesSearchHeader> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: gap),
               Row(
                 children: [
                   Expanded(
