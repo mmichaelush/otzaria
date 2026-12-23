@@ -135,45 +135,43 @@ class _BooksListDialogState extends State<_BooksListDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final density = AppDensity.of(context);
+    final gap = density.panelPadding;
     return AppDialogFrame(
       icon: OtzariaIcons.book_24_regular,
       title: context.settingsText('רשימת הספרים'),
       trailing: ListDialogCounter('${_visibleRows.length} / ${_rows.length}'),
       size: AppDialogSize.large,
-      padding: AppDensity.of(context).dialogPadding.copyWith(top: 0),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: density.dialogPadding.copyWith(top: 0),
+      child: ListDialogBody(
+        chooser: AppSegmentedControl<bool>(
+          options: [
+            SegmentOption(
+              value: false,
+              label: context.settingsText(
+                'ספרייה {count}',
+                args: {'count': _libraryRows.length},
+              ),
+            ),
+            SegmentOption(
+              value: true,
+              label: context.settingsText(
+                'אישיים {count}',
+                args: {'count': _personalRows.length},
+              ),
+            ),
+          ],
+          currentValue: _showPersonal,
+          expandToFillWidth: true,
+          onChanged: (personal) => _selectList(personal: personal),
+        ),
+        search: OtzariaSearchField(
+          controller: _searchController,
+          autofocus: true,
+          hintText: context.settingsText('חיפוש לפי שם, מחבר או קטגוריה'),
+        ),
         children: [
-          const SizedBox(height: AppTokens.spaceMD),
-          AppSegmentedControl<bool>(
-            options: [
-              SegmentOption(
-                value: false,
-                label: context.settingsText(
-                  'ספרייה {count}',
-                  args: {'count': _libraryRows.length},
-                ),
-              ),
-              SegmentOption(
-                value: true,
-                label: context.settingsText(
-                  'אישיים {count}',
-                  args: {'count': _personalRows.length},
-                ),
-              ),
-            ],
-            currentValue: _showPersonal,
-            expandToFillWidth: true,
-            onChanged: (personal) => _selectList(personal: personal),
-          ),
-          const SizedBox(height: AppTokens.spaceMD),
-          OtzariaSearchField(
-            controller: _searchController,
-            autofocus: true,
-            hintText: context.settingsText('חיפוש לפי שם, מחבר או קטגוריה'),
-          ),
-          const SizedBox(height: AppTokens.spaceMD),
+          SizedBox(height: gap),
           Expanded(
             child: _visibleRows.isEmpty
                 ? OtzariaEmptyState(
@@ -202,7 +200,7 @@ class _BooksListDialogState extends State<_BooksListDialog> {
                     ),
                   ),
           ),
-          const SizedBox(height: AppTokens.spaceMD),
+          SizedBox(height: gap),
           Row(
             children: [
               ActionButton.recommended(

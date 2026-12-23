@@ -116,12 +116,14 @@ class _HiddenBooksListDialogState extends State<_HiddenBooksListDialog> {
                 ),
         );
 
+    final density = AppDensity.of(context);
+    final gap = density.panelPadding;
     return AppDialogFrame(
       icon: FluentIcons.eye_off_24_regular,
       title: context.settingsText('בחירות הסתרה ישירות'),
       trailing: ListDialogCounter('${entries.length}'),
       size: AppDialogSize.large,
-      padding: AppDensity.of(context).dialogPadding.copyWith(top: 0),
+      padding: density.dialogPadding.copyWith(top: 0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -135,7 +137,7 @@ class _HiddenBooksListDialogState extends State<_HiddenBooksListDialog> {
               color: cs.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: AppTokens.spaceMD),
+          SizedBox(height: gap),
           Flexible(
             child: entries.isEmpty
                 ? Padding(
@@ -162,7 +164,7 @@ class _HiddenBooksListDialogState extends State<_HiddenBooksListDialog> {
                     ),
                   ),
           ),
-          const SizedBox(height: AppTokens.spaceMD),
+          SizedBox(height: gap),
           Row(
             children: [
               // עוטף בשורה שנייה ברוחב טלפון במקום לגלוש.

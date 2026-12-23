@@ -165,6 +165,8 @@ class _HiddenBooksPickerDialogState extends State<_HiddenBooksPickerDialog> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
+    final density = AppDensity.of(context);
+    final gap = density.panelPadding;
     return AppDialogFrame(
       icon: OtzariaIcons.book_eye_24_regular,
       title: context.settingsText('בחירת ספרים וקטגוריות להסתרה'),
@@ -179,49 +181,43 @@ class _HiddenBooksPickerDialogState extends State<_HiddenBooksPickerDialog> {
         ),
       ),
       size: AppDialogSize.large,
-      padding: AppDensity.of(context).dialogPadding.copyWith(top: 0),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: AppTokens.spaceMD),
-          AppSegmentedControl<bool>(
-            options: [
-              SegmentOption(value: false, label: context.settingsText('ספרים')),
-              SegmentOption(
-                value: true,
-                label: context.settingsText('קטגוריות'),
-              ),
-            ],
-            currentValue: _showCategories,
-            expandToFillWidth: true,
-            onChanged: (value) {
-              _showCategories = value;
-              _search.clear();
-              _applyFilter();
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-            },
-          ),
-          if (_showCategories)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
+      padding: density.dialogPadding.copyWith(top: 0),
+      child: ListDialogBody(
+        chooser: AppSegmentedControl<bool>(
+          options: [
+            SegmentOption(value: false, label: context.settingsText('ספרים')),
+            SegmentOption(
+              value: true,
+              label: context.settingsText('קטגוריות'),
+            ),
+          ],
+          currentValue: _showCategories,
+          expandToFillWidth: true,
+          onChanged: (value) {
+            _showCategories = value;
+            _search.clear();
+            _applyFilter();
+            if (_scroll.hasClients) _scroll.jumpTo(0);
+          },
+        ),
+        chooserNote: _showCategories
+            ? Text(
                 context.settingsText(
                   'הסתרת קטגוריה כוללת את תתי־הקטגוריות וכל הספרים שבתוכה',
                 ),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: cs.onSurfaceVariant,
                 ),
-              ),
-            ),
-          const SizedBox(height: AppTokens.spaceMD),
-          OtzariaSearchField(
-            controller: _search,
-            autofocus: true,
-            hintText: _showCategories
-                ? context.settingsText('חיפוש קטגוריה לפי שם או נתיב')
-                : context.settingsText('חיפוש לפי שם, מחבר או קטגוריה'),
-          ),
+              )
+            : null,
+        search: OtzariaSearchField(
+          controller: _search,
+          autofocus: true,
+          hintText: _showCategories
+              ? context.settingsText('חיפוש קטגוריה לפי שם או נתיב')
+              : context.settingsText('חיפוש לפי שם, מחבר או קטגוריה'),
+        ),
+        children: [
           const SizedBox(height: AppTokens.spaceSM),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -361,7 +357,7 @@ class _HiddenBooksPickerDialogState extends State<_HiddenBooksPickerDialog> {
                     ),
                   ),
           ),
-          const SizedBox(height: AppTokens.spaceMD),
+          SizedBox(height: gap),
           Row(
             children: [
               ActionButton.recommended(
