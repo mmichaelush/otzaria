@@ -358,6 +358,12 @@ final _detailsTag = RegExp(r'<details\b', caseSensitive: false);
 /// מאזור הלחיצה של המסילה; השמאליים שומרים על מרכוז עמודת הטקסט.
 const _selectionGutter = EdgeInsets.symmetric(horizontal: kTextColumnMinMargin);
 
+/// השוליים של עמודת הטקסט בתוך הפריט, מעבר ל-[_selectionGutter] שכבר סביבו:
+/// במצומצם השוליים נספרים פעם אחת. כל חישובי רוחב העמודה (הטקסט, הכותרות,
+/// כרטיס המפרשים והערכת הגבהים) חייבים לקרוא מכאן, אחרת ההערכה לא תתאים לפריסה.
+double _columnMinMargin(BuildContext context) =>
+    AppDensity.of(context).isCompact ? 0 : kTextColumnMinMargin;
+
 class _ChildBuilder extends StatelessWidget {
   const _ChildBuilder({required this.builder, required this.child});
 
@@ -2932,11 +2938,13 @@ class _CombinedViewState extends State<CombinedView> {
         ),
       );
       final setting = metrics.textMaxWidth;
+      final minMargin = _columnMinMargin(context);
       // בלי הגבלה (0) כל הפריט ברוחב מלא, כולל כרטיס המפרשים — אז העמודה היא הרוחב.
       double columnWidth(double width) {
         final column = resolveTextColumnMaxWidth(
           setting: setting,
           availableWidth: width,
+          minMargin: minMargin,
         );
         return column > 0 ? column : width;
       }
@@ -2953,7 +2961,7 @@ class _CombinedViewState extends State<CombinedView> {
           metrics.fontBold ? FontWeight.bold : FontWeight.normal,
         ),
         lineHeight: metrics.lineHeight,
-        styleKey: setting,
+        styleKey: (setting, minMargin),
         textWidth: columnWidthOrNull,
         crossAxisPadding: crossAxisPadding,
         builder: (estimator, estimationKey) =>
@@ -3468,6 +3476,7 @@ class _CombinedViewState extends State<CombinedView> {
                               : resolveTextColumnMaxWidth(
                                   setting: settingsState.textMaxWidth,
                                   availableWidth: constraints.maxWidth,
+                                  minMargin: _columnMinMargin(context),
                                 );
                           final lineContext = _readerLineContext(
                             state,
@@ -3915,6 +3924,7 @@ class _CombinedViewState extends State<CombinedView> {
             : resolveTextColumnMaxWidth(
                 setting: settingsState.textMaxWidth,
                 availableWidth: constraints.maxWidth,
+                minMargin: _columnMinMargin(context),
               );
         return width > 0
             ? Center(
@@ -3939,6 +3949,7 @@ class _CombinedViewState extends State<CombinedView> {
                   : resolveTextColumnMaxWidth(
                       setting: settingsState.textMaxWidth,
                       availableWidth: constraints.maxWidth,
+                      minMargin: _columnMinMargin(context),
                     );
               final text = _sectionHeadingsText(state, settingsState, headings);
               return textMaxWidth > 0
