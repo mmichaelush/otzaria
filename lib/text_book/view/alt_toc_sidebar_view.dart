@@ -1179,10 +1179,10 @@ class _AltTocSidebarViewState extends State<AltTocSidebarView>
 
   Widget _buildStructureChips() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        kNavTreeSideInset,
+      padding: EdgeInsets.fromLTRB(
+        navTreeSideInset(context),
         0,
-        kNavTreeSideInset,
+        navTreeSideInset(context),
         AppTokens.spaceSM,
       ),
       child: Wrap(

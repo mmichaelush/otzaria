@@ -46,8 +46,9 @@ class CategoryPreviewPanel extends StatelessWidget {
     );
 
     final itemCount = content.length;
-    const headerInset = EdgeInsets.symmetric(
-      horizontal: kNavTreeSideInset,
+    // הכותרת מיושרת לכרטיסים, ולכן באותם שוליים ([navTreeSideInset]).
+    final headerInset = EdgeInsets.symmetric(
+      horizontal: navTreeSideInset(context),
     );
 
     return GestureDetector(

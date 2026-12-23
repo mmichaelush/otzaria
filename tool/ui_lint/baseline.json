@@ -752,7 +752,6 @@
         {"scope":"_ItemsListViewState._buildInlineSubtitle","fp":"ab929327","n":1}
       ],
       "lib/widgets/lists/nav_tree_tile.dart": [
-        {"scope":"NavTreeTile.build","fp":"f9cd5bdc","n":1},
         {"scope":"kNavTreeListPadding","fp":"e639945e","n":1}
       ],
       "lib/widgets/misc/app_popup_menu.dart": [

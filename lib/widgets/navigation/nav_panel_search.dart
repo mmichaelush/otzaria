@@ -417,8 +417,8 @@ class _NavPanelCollapsibleSearchState extends State<NavPanelCollapsibleSearch> {
   Widget _buildFieldRow(BuildContext context) {
     final delegate = widget.delegate;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        kNavTreeSideInset,
+      padding: EdgeInsetsDirectional.fromSTEB(
+        navTreeSideInset(context),
         AppTokens.spaceSM,
         AppTokens.spaceXS,
         AppTokens.spaceXS,
@@ -484,7 +484,7 @@ class _NavPanelCollapsibleSearchState extends State<NavPanelCollapsibleSearch> {
                 ),
                 PositionedDirectional(
                   top: navTreeListPadding(context).top + AppTokens.spaceXS,
-                  end: kNavTreeSideInset + 12,
+                  end: navTreeSideInset(context) + navTreeRowInset(context),
                   child: AnimatedSwitcher(
                     duration: AppMotion.duration(context, AppTokens.animFast),
                     child:

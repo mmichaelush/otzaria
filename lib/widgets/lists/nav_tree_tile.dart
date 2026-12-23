@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:otzaria_icons/otzaria_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:otzaria/settings/l10n/settings_l10n_exports.dart';
 import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_focus_ring.dart';
@@ -34,10 +35,23 @@ class NavTreeFocusGroup extends StatelessWidget {
   }
 }
 
-/// שוליים אופקיים בין תוכן עץ הניווט לדופן החלונית. מוגדר כאן פעם אחת —
-/// [NavTreeGroupCard] ו-[NavTreeHeader] מיישמים אותו, ואין להוסיף שוליים
-/// אופקיים לרשימה בכל חלונית בנפרד.
+/// שוליים אופקיים בין תוכן עץ הניווט לדופן החלונית, בצפיפות רגילה. מוגדר כאן
+/// פעם אחת — [NavTreeGroupCard] ו-[NavTreeHeader] מיישמים אותו (דרך
+/// [navTreeSideInset]), ואין להוסיף שוליים אופקיים לרשימה בכל חלונית בנפרד.
 const double kNavTreeSideInset = 14;
+
+/// [kNavTreeSideInset] לפי הצפיפות: 14, ובמצומצם 8. מי שמתיישר לכרטיסי העץ
+/// (שדה חיפוש, צ'יפים) קורא מכאן.
+double navTreeSideInset(BuildContext context) =>
+    AppDensity.of(context).isCompact ? AppTokens.spaceSM : kNavTreeSideInset;
+
+/// השוליים האופקיים של שורה בתוך הכרטיס: 12, ובמצומצם 8.
+double navTreeRowInset(BuildContext context) =>
+    AppDensity.of(context).spacing(AppTokens.spaceSMD);
+
+/// בין קופסת האייקון לכותרת: 9, ובמצומצם 6.
+double _navTreeIconGap(BuildContext context) =>
+    AppDensity.of(context).isCompact ? 6 : 9;
 
 /// שוליים אנכיים בקצות רשימת עץ הניווט, בצפיפות רגילה. רשימה שתלויה בצפיפות
 /// קוראת [navTreeListPadding].
@@ -302,6 +316,8 @@ class NavTreeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final indent = level * indentPerLevel + extraIndent;
+    final compact = AppDensity.of(context).isCompact;
+    final rowInset = navTreeRowInset(context);
 
     final iconData = useFolderIcon
         ? (isExpanded
@@ -339,20 +355,22 @@ class NavTreeTile extends StatelessWidget {
         focusOnTap: focusOnTap,
         child: Container(
           padding: EdgeInsetsDirectional.only(
-            start: 12 + indent,
-            end: 12,
+            start: rowInset + (compact ? 0 : indent),
+            end: rowInset,
             top: metrics.padding,
             bottom: metrics.padding,
           ),
           // גובה מזערי כגובה קופסת האייקון — שורה ללא קופסה (TOC) שומרת על
-          // אותו קצב רשימה כמו שורה שיש בה קופסה.
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: metrics.minContentHeight),
+          // אותו קצב רשימה כמו שורה שיש בה קופסה. במצומצם ההזחה נקבעת לפי רוחב
+          // השורה; ברגיל היא בריפוד, והעטיפה נשארת כדי שהמבנה לא ישתנה.
+          child: _WidthAwareIndent(
+            indent: compact ? indent : 0,
+            minHeight: metrics.minContentHeight,
             child: Row(
               children: [
                 if (leadingWidget != null) ...[
                   leadingWidget,
-                  const SizedBox(width: 9),
+                  SizedBox(width: _navTreeIconGap(context)),
                 ],
                 Expanded(
                   child: Column(
@@ -415,6 +433,141 @@ class NavTreeTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// ההזחה של שורת עץ במצומצם. עד [_fullIndentShare] מרוחב השורה היא מלאה, ומשם
+/// כל פיקסל נספר כ-[_deepIndentRatio]: בעץ עמוק בחלונית צרה ההזחה הייתה לוקחת
+/// את רוב השורה מהכותרת. רמה עמוקה יותר תמיד מוזחת יותר.
+///
+/// רכיב רינדור ולא LayoutBuilder: הרוחב ידוע רק בפריסה, ו-LayoutBuilder בכל
+/// שורה חוסם מידות פנימיות (IntrinsicHeight) ומוסיף בנייה לכל שורה.
+class _WidthAwareIndent extends SingleChildRenderObjectWidget {
+  final double indent;
+  final double minHeight;
+
+  const _WidthAwareIndent({
+    required this.indent,
+    required this.minHeight,
+    required super.child,
+  });
+
+  static const double _fullIndentShare = 0.2;
+  static const double _deepIndentRatio = 0.25;
+
+  static double _resolve(double indent, double width) {
+    if (!width.isFinite) return indent;
+    final full = width * _fullIndentShare;
+    return indent <= full ? indent : full + (indent - full) * _deepIndentRatio;
+  }
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWidthAwareIndent(
+        indent: indent,
+        minHeight: minHeight,
+        textDirection: Directionality.of(context),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderWidthAwareIndent renderObject,
+  ) {
+    renderObject
+      ..indent = indent
+      ..minHeight = minHeight
+      ..textDirection = Directionality.of(context);
+  }
+}
+
+class _RenderWidthAwareIndent extends RenderShiftedBox {
+  _RenderWidthAwareIndent({
+    required double indent,
+    required double minHeight,
+    required TextDirection textDirection,
+  }) : _indent = indent,
+       _minHeight = minHeight,
+       _textDirection = textDirection,
+       super(null);
+
+  double _indent;
+  set indent(double value) {
+    if (_indent == value) return;
+    _indent = value;
+    markNeedsLayout();
+  }
+
+  double _minHeight;
+  set minHeight(double value) {
+    if (_minHeight == value) return;
+    _minHeight = value;
+    markNeedsLayout();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (_textDirection == value) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  double _indentFor(double width) => _WidthAwareIndent._resolve(_indent, width);
+
+  BoxConstraints _childConstraints(BoxConstraints constraints) =>
+      BoxConstraints(minHeight: _minHeight).enforce(
+        constraints.deflate(
+          EdgeInsetsDirectional.only(
+            start: _indentFor(constraints.maxWidth),
+          ),
+        ),
+      );
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      (child?.getMinIntrinsicWidth(height) ?? 0) + _indent;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      (child?.getMaxIntrinsicWidth(height) ?? 0) + _indent;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => math.max(
+    _minHeight,
+    child?.getMinIntrinsicHeight(math.max(0, width - _indentFor(width))) ?? 0,
+  );
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => math.max(
+    _minHeight,
+    child?.getMaxIntrinsicHeight(math.max(0, width - _indentFor(width))) ?? 0,
+  );
+
+  Size _sizeFor(BoxConstraints constraints, Size childSize) =>
+      constraints.constrain(
+        Size(
+          childSize.width + _indentFor(constraints.maxWidth),
+          childSize.height,
+        ),
+      );
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => _sizeFor(
+    constraints,
+    child?.getDryLayout(_childConstraints(constraints)) ?? Size.zero,
+  );
+
+  @override
+  void performLayout() {
+    final child = this.child!;
+    child.layout(_childConstraints(constraints), parentUsesSize: true);
+    size = _sizeFor(constraints, child.size);
+    (child.parentData! as BoxParentData).offset = Offset(
+      _textDirection == TextDirection.ltr
+          ? _indentFor(constraints.maxWidth)
+          : 0,
+      0,
     );
   }
 }
@@ -528,9 +681,9 @@ class NavTreeHeader extends StatelessWidget {
     // במצומצם 4 מעל ומתחת במקום 10/8.
     final content = Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
-        kNavTreeSideInset + 12,
+        navTreeSideInset(context) + navTreeRowInset(context),
         compact ? AppTokens.spaceXS : 10,
-        kNavTreeSideInset + 12,
+        navTreeSideInset(context) + navTreeRowInset(context),
         compact ? AppTokens.spaceXS : 8,
       ),
       child: OverflowBar(
@@ -610,8 +763,8 @@ class NavTreeContentRow extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: EdgeInsetsDirectional.only(
-            start: 12,
-            end: 12,
+            start: navTreeRowInset(context),
+            end: navTreeRowInset(context),
             top: vertical,
             bottom: vertical,
           ),
@@ -648,8 +801,8 @@ class NavTreeGroupCard extends StatelessWidget {
       padding: EdgeInsets.only(
         top: isGroupStart ? 2 : 0,
         bottom: isGroupEnd ? 2 : 0,
-        left: kNavTreeSideInset,
-        right: kNavTreeSideInset,
+        left: navTreeSideInset(context),
+        right: navTreeSideInset(context),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.vertical(
