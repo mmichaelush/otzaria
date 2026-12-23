@@ -285,6 +285,174 @@ void main() {
   });
 
   group('כרטיסי ההערות', () {
+    double firstTop(WidgetTester tester) => tester.getTopLeft(_cards.first).dy;
+    double visibleRows(WidgetTester tester, double height) {
+      final card = tester.getRect(_cards.first);
+      final next = tester.getRect(
+        _cards.at(
+          List.generate(
+            _cards.evaluate().length,
+            (i) => i,
+          ).firstWhere((i) => tester.getRect(_cards.at(i)).top > card.top),
+        ),
+      );
+      return (height - card.top) / (next.top - card.top);
+    }
+
+    for (final (width, height) in const [
+      (1366.0, 768.0),
+      (1366.0, 500.0),
+      (1024.0, 600.0),
+      (600.0, 900.0),
+    ]) {
+      _test('במצומצם נכנסות יותר שורות @ ${width}x$height', (
+        tester,
+      ) async {
+        final run = await _pump(tester, ResponsiveViewport(width, height));
+        final regular = visibleRows(tester, height);
+        final regularTop = firstTop(tester);
+        expect(tester.getSize(_cards.first).height, 170);
+        await _change(tester, ResponsiveViewport(width, height, compact: true));
+        final compact = visibleRows(tester, height);
+        debugPrint(
+          'MEASURE cards ${width}x$height: rows '
+          '${regular.toStringAsFixed(2)} -> ${compact.toStringAsFixed(2)}, '
+          'first card top $regularTop -> ${firstTop(tester)}',
+        );
+        expect(compact, greaterThan(regular * 1.2));
+        run
+          ..release()
+          ..expectClean();
+      });
+    }
+
+    for (final compact in const [false, true]) {
+      for (final scale in const [1.0, 1.3, 2.0]) {
+        for (final touch in const [false, true]) {
+          final viewport = ResponsiveViewport(
+            1024,
+            600,
+            compact: compact,
+            textScale: scale,
+            touch: touch,
+          );
+          _test(
+            'כותרת בשתי שורות ותגיות: אין גלישה, התוכן נראה והכפתורים נגישים '
+            '@ ${viewport.label}',
+            (tester) async {
+              final run = await _pump(
+                tester,
+                viewport,
+                notes: [
+                  for (var i = 0; i < 3; i++)
+                    _note(i, title: _longTitle, tags: ['א']),
+                  for (var i = 0; i < 3; i++)
+                    _note(i, bookId: 'שבת', title: _longTitle),
+                ],
+              );
+              final card = tester.getRect(_cards.first);
+              debugPrint(
+                'MEASURE card ${viewport.label}: height ${card.height}',
+              );
+              for (final name in const ['עריכה', 'פתח ספר בשורה', 'מחיקה']) {
+                final button = find.descendant(
+                  of: _cards.first,
+                  matching: find.byTooltip(name),
+                );
+                expectVisible(tester, run, button, name: name);
+                expectTapTarget(
+                  tester,
+                  run,
+                  find.ancestor(of: button, matching: find.byType(IconButton)),
+                  name: name,
+                  minSize: touch
+                      ? 48
+                      : compact
+                      ? 28
+                      : 32,
+                );
+                expect(card.contains(tester.getRect(button).topLeft), isTrue);
+                expect(
+                  tester.getRect(button).bottom,
+                  lessThanOrEqualTo(card.bottom),
+                );
+              }
+              final preview = find.descendant(
+                of: _cards.first,
+                matching: find.byType(ClipRect),
+              );
+              final previewHeight = preview
+                  .evaluate()
+                  .map((e) => (e.renderObject! as RenderBox).size.height)
+                  .reduce((a, b) => a > b ? a : b);
+              debugPrint('MEASURE preview ${viewport.label}: $previewHeight');
+              expect(previewHeight, greaterThanOrEqualTo(12 * scale));
+              run
+                ..release()
+                ..expectClean();
+            },
+            touch: touch,
+          );
+        }
+      }
+    }
+
+    _test('גובה הכרטיס הרגיל במגע לא השתנה', (tester) async {
+      final run = await _pump(
+        tester,
+        const ResponsiveViewport(1024, 600, touch: true),
+      );
+      expect(tester.getSize(_cards.first).height, 188);
+      run
+        ..release()
+        ..expectClean();
+    }, touch: true);
+
+    _test('החלפת צפיפות שומרת את המקום ברשימה ואת מספר הטורים', (
+      tester,
+    ) async {
+      final run = await _pump(tester, const ResponsiveViewport(1366, 700));
+      final list = find.ancestor(
+        of: _cards.first,
+        matching: find.byType(Scrollable),
+      );
+      final position = tester.state<ScrollableState>(list.first).position
+        ..jumpTo(1900);
+      await tester.pumpAndSettle();
+      final screen = tester.state(find.byType(PersonalNotesManagerScreen));
+
+      String topNote() {
+        final titles = [
+          for (final e
+              in find.textContaining(RegExp(r'^כותרת \d+$')).evaluate())
+            (
+              (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+              (e.widget as Text).data!,
+            ),
+        ]..sort((a, b) => a.$1.compareTo(b.$1));
+        return titles.firstWhere((t) => t.$1 >= 56).$2;
+      }
+
+      int number(String title) => int.parse(title.split(' ').last);
+      final before = number(topNote());
+      for (final compact in const [true, false]) {
+        await _change(tester, ResponsiveViewport(1366, 700, compact: compact));
+        final after = number(topNote());
+        debugPrint(
+          'MEASURE place compact=$compact: note $before -> $after, '
+          'offset ${position.pixels}',
+        );
+        expect(after, closeTo(before, 6));
+      }
+      expect(
+        tester.state(find.byType(PersonalNotesManagerScreen)),
+        same(screen),
+      );
+      run
+        ..release()
+        ..expectClean();
+    });
+
     _test('עץ הניווט השמור מתעדכן בהחלפת צפיפות', (tester) async {
       final run = await _pump(tester, const ResponsiveViewport(1366, 700));
       EdgeInsetsGeometry? padding() => tester

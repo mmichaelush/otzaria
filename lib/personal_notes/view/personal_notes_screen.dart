@@ -3,6 +3,7 @@ import 'package:otzaria/core/messages/common_messages.dart';
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -80,11 +81,14 @@ class PersonalNotesManagerScreen extends StatefulWidget {
 /// הרוחב שנשמר לשדה החיפוש בסרגל. כשהוא לא נשאר, פעולות עוברות ל"עוד ⋮".
 const double _minSearchFieldWidth = 180;
 
-/// גובה שורת כרטיסי ההערות במחשב.
-const double _noteCardHeight = 170;
+/// גובה שורת כרטיסי ההערות במחשב, ובצפיפות מצומצמת.
+const double _noteCardHeightRegular = 170;
+const double _noteCardHeightCompact = 140;
 
-/// במגע: שלושה כפתורים של 48 בטור נכנסים בכרטיס (שאלה פתוחה 5).
-const double _noteCardHeightTouch = 188;
+/// במגע: שלושה כפתורים של 48 בטור נכנסים בכרטיס (שאלה פתוחה 5), גם בריפוד
+/// של הצפיפות המצומצמת.
+const double _noteCardHeightTouchRegular = 188;
+const double _noteCardHeightTouchCompact = 172;
 
 class _PersonalNotesManagerScreenState
     extends State<PersonalNotesManagerScreen> {
@@ -144,6 +148,43 @@ class _PersonalNotesManagerScreenState
   void didChangeDependencies() {
     super.didChangeDependencies();
     _notesTree = null;
+  }
+
+  double get _noteCardHeight => _noteCardHeightFor(
+    regular: _noteCardHeightRegular,
+    compact: _noteCardHeightCompact,
+  );
+
+  double get _noteCardHeightTouch => _noteCardHeightFor(
+    regular: _noteCardHeightTouchRegular,
+    compact: _noteCardHeightTouchCompact,
+  );
+
+  /// גובה הכרטיס לפי הצפיפות, ולא פחות ממה שהטקסט צריך כשהוא מוגדל: כותרת
+  /// בשתי שורות, מיקום, שורת תוכן אחת ותאריך.
+  double _noteCardHeightFor({
+    required double regular,
+    required double compact,
+  }) {
+    final density = AppDensity.of(context);
+    final base = density.isCompact ? compact : regular;
+    final scaler = MediaQuery.textScalerOf(context);
+    if (scaler.scale(AppTokens.fontMD) <= AppTokens.fontMD) return base;
+    final textTheme = Theme.of(context).textTheme;
+    // גובה השורה של תצוגת התוכן בכרטיס.
+    const contentLineHeight = 1.45;
+    double lines(TextStyle? style, int count) =>
+        count *
+        scaler.scale(style?.fontSize ?? AppTokens.fontMD) *
+        (style?.height ?? contentLineHeight);
+    final textHeight =
+        lines(textTheme.titleMedium, 2) +
+        lines(textTheme.bodySmall, 1) +
+        lines(textTheme.bodySmall?.copyWith(height: contentLineHeight), 1) +
+        lines(textTheme.labelMedium, 1);
+    // הרווחים שבין השורות (2, ‏8, ‏8) והריפוד של תגית התאריך (4 מכל צד).
+    const gaps = 26.0;
+    return math.max(base, density.cardPadding.vertical + gaps + textHeight);
   }
 
   int _invalidateSearch() {
@@ -1533,7 +1574,7 @@ class _PersonalNotesManagerScreenState
       onTap: isMissing
           ? () => _repositionMissing(note)
           : () => _viewNote(note, locationRef),
-      padding: AppTokens.cardPadding,
+      padding: AppDensity.of(context).cardPadding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
