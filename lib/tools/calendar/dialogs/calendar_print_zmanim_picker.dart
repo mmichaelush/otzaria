@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -8,6 +10,7 @@ import 'package:otzaria/tools/calendar/helpers/calendar_print_options.dart';
 import 'package:otzaria/tools/calendar/helpers/zmanim_helpers.dart';
 import 'package:otzaria/tools/calendar/models/zman_definition.dart';
 import 'package:otzaria/widgets/controls/action_buttons.dart';
+import 'package:otzaria/widgets/dialogs/app_dialog_frame.dart';
 import 'package:otzaria/widgets/feedback/app_scrollbar.dart';
 import 'package:otzaria/widgets/layout/app_card.dart';
 
@@ -41,6 +44,26 @@ class CalendarPrintZmanimPicker extends StatefulWidget {
 
 class _CalendarPrintZmanimPickerState extends State<CalendarPrintZmanimPicker> {
   final ScrollController _scroll = ScrollController();
+
+  /// גובה הרשימה כשיש מקום.
+  static const double _listHeight = 240;
+
+  /// לפחות שלוש שורות, גם בחלון הנמוך ביותר.
+  static const double _listMinHeight = 96;
+
+  /// מה שבדיאלוג ההדפסה מחוץ לגוף שלו: רצועת הכותרת ושורת הפעולות.
+  static const double _dialogChrome = 137;
+
+  /// רצועה מהגוף שתמיד נשארת ליד הרשימה. הרשימה גוללת בתוך גוף שגולל, ובמגע
+  /// גרירה שמתחילה עליה לא מזיזה את הדיאלוג: בלי הרצועה אי אפשר להגיע לשאר.
+  static const double _bodyGrip = kMinInteractiveDimension;
+
+  double _listHeightOf(BuildContext context) {
+    final body =
+        MediaQuery.sizeOf(context).height * AppDialogSize.maxHeightFactor -
+        MediaQuery.textScalerOf(context).scale(1) * _dialogChrome;
+    return math.max(_listMinHeight, math.min(_listHeight, body - _bodyGrip));
+  }
 
   /// מפתח לכל שורה, כדי לגלול אל הראשונה שמסומנת.
   final Map<String, GlobalKey> _rowKeys = {
@@ -160,7 +183,7 @@ class _CalendarPrintZmanimPickerState extends State<CalendarPrintZmanimPicker> {
               style: theme.textTheme.bodySmall?.copyWith(color: cs.error),
             ),
           SizedBox(
-            height: 240,
+            height: _listHeightOf(context),
             child: AppCard(
               padding: EdgeInsets.zero,
               child: AppScrollbar(
