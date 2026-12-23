@@ -585,6 +585,8 @@ class _MeasurementConverterScreenState
   // ════════════════════════════════════════════════════════════════════════════
 
   Widget _buildAdaptiveContent({required bool isWide}) {
+    final density = AppDensity.of(context);
+    final cardGap = SizedBox(height: density.spacing(AppTokens.spaceMD));
     return AdaptiveSidePane(
       isOpen: isWide ? _sidebarVisible : _narrowShowCategories,
       alignment:
@@ -618,7 +620,7 @@ class _MeasurementConverterScreenState
       },
       framelessInWideLayout: true,
       mainContent: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppTokens.spaceMD),
+        padding: EdgeInsets.all(density.panelPadding),
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -627,9 +629,9 @@ class _MeasurementConverterScreenState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildInputCard(),
-                const SizedBox(height: AppTokens.spaceMD),
+                cardGap,
                 _buildResultCard(),
-                const SizedBox(height: AppTokens.spaceMD),
+                cardGap,
                 _buildUnitColumns(),
               ],
             ),
@@ -641,16 +643,19 @@ class _MeasurementConverterScreenState
   }
 
   Widget _buildCategoriesPane({required bool closeOnSelect}) {
+    final density = AppDensity.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(
-        vertical: AppTokens.spaceMD,
+      padding: EdgeInsets.symmetric(
+        vertical: density.panelPadding,
         horizontal: AppTokens.spaceSM,
       ),
       child: Column(
         children: _categories.map((cat) {
           final isSelected = _selectedCategory == cat;
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppTokens.spaceXS),
+            padding: EdgeInsets.symmetric(
+              vertical: density.spacing(AppTokens.spaceXS),
+            ),
             child: SidebarNavItem(
               icon: _getCategoryIcon(cat),
               iconFilled: _getCategoryIconFilled(cat),
@@ -694,7 +699,8 @@ class _MeasurementConverterScreenState
 
     return Builder(
       builder: (context) {
-        final isCompact = AppDensity.of(context).isCompact;
+        final density = AppDensity.of(context);
+        final isCompact = density.isCompact;
         final fieldHeight = isCompact ? AppInputTokens.compactHeight : 40.0;
         final fieldFontSize = AppInputTokens.fontSize(isCompact);
 
@@ -820,7 +826,7 @@ class _MeasurementConverterScreenState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   valueField,
-                  const SizedBox(height: AppTokens.spaceMD),
+                  SizedBox(height: density.spacing(AppTokens.spaceMD)),
                   opinionField,
                 ],
               );
@@ -869,7 +875,7 @@ class _MeasurementConverterScreenState
         borderRadius: AppTokens.borderRadiusAll,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(AppTokens.spaceMD),
+        padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
         child: Row(
           children: [
             Expanded(
@@ -937,7 +943,7 @@ class _MeasurementConverterScreenState
         side: BorderSide(color: cs.outlineVariant),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(AppTokens.spaceMD),
+        padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
         child: child,
       ),
     );
@@ -998,7 +1004,9 @@ class _MeasurementConverterScreenState
           children: [
             fromCard,
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppTokens.spaceSM),
+              padding: EdgeInsets.symmetric(
+                vertical: AppDensity.of(context).spacing(AppTokens.spaceSM),
+              ),
               child: swapButton,
             ),
             toCard,
@@ -1016,6 +1024,7 @@ class _MeasurementConverterScreenState
     required ValueChanged<String?> onChanged,
   }) {
     final cs = Theme.of(context).colorScheme;
+    final density = AppDensity.of(context);
     final units = _units[_selectedCategory]!;
     final modernUnits = _getModernUnitsForCategory(_selectedCategory);
     final ancientUnits = units.where((u) => !modernUnits.contains(u)).toList();
@@ -1031,9 +1040,9 @@ class _MeasurementConverterScreenState
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.spaceMD,
-              vertical: AppTokens.spaceSM + AppTokens.spaceXS,
+            padding: EdgeInsets.symmetric(
+              horizontal: density.panelPadding,
+              vertical: density.spacing(AppTokens.spaceSMD),
             ),
             child: Row(
               children: [
@@ -1052,13 +1061,15 @@ class _MeasurementConverterScreenState
           ),
           const Divider(height: 1),
           Padding(
-            padding: const EdgeInsets.all(AppTokens.spaceMD),
+            padding: EdgeInsets.all(density.panelPadding),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (ancientUnits.isNotEmpty) ...[
                   _sectionLabel('חז"ל'),
-                  const SizedBox(height: AppTokens.spaceSM),
+                  SizedBox(height: density.spacing(AppTokens.spaceSM)),
+                  // המרווח בין הצ'יפים נשאר גם במצומצם: הם נמוכים, והוא
+                  // מפריד ביניהם במגע.
                   Wrap(
                     spacing: AppTokens.spaceSM,
                     runSpacing: AppTokens.spaceSM,
@@ -1068,11 +1079,13 @@ class _MeasurementConverterScreenState
                         )
                         .toList(),
                   ),
-                  const SizedBox(height: AppTokens.spaceMD),
+                  SizedBox(height: density.spacing(AppTokens.spaceMD)),
                 ],
                 if (modernUnits.isNotEmpty) ...[
                   _sectionLabel('מודרני'),
-                  const SizedBox(height: AppTokens.spaceSM),
+                  SizedBox(height: density.spacing(AppTokens.spaceSM)),
+                  // המרווח בין הצ'יפים נשאר גם במצומצם: הם נמוכים, והוא
+                  // מפריד ביניהם במגע.
                   Wrap(
                     spacing: AppTokens.spaceSM,
                     runSpacing: AppTokens.spaceSM,
