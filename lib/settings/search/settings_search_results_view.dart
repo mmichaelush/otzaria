@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_surfaces.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -29,6 +30,7 @@ class SettingsSearchResultsView extends StatelessWidget {
       return _buildEmptyState(context);
     }
 
+    final density = AppDensity.of(context);
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -37,9 +39,16 @@ class SettingsSearchResultsView extends StatelessWidget {
         ),
         child: ListView.separated(
           primary: true,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            density.panelPadding,
+            density.titleContentGap,
+            density.panelPadding,
+            density.sectionGap,
+          ),
           itemCount: results.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 6),
+          separatorBuilder: (_, _) => SizedBox(
+            height: density.isCompact ? AppTokens.spaceXS : 6,
+          ),
           itemBuilder: (context, index) {
             final entry = results[index];
             return _SearchResultTile(
@@ -87,6 +96,7 @@ class _SearchResultTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final density = AppDensity.of(context);
 
     return Material(
       color: AppSurfaces.card(context),
@@ -94,69 +104,75 @@ class _SearchResultTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Icon(
-                _iconForTab(entry.tab),
-                size: AppTokens.iconMD,
-                color: colorScheme.primary,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _HighlightedText(
-                      text: entry.titleIn(
-                        SettingsTextScope.languageOf(context),
-                      ),
-                      query: query,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (entry.subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+        // תוצאה בלי שורת משנה לא יורדת מיעד הלחיצה כשהריפוד קטן.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: density.isCompact ? AppDensity.minTapTarget(context) : 0,
+          ),
+          child: Padding(
+            padding: density.listRowPadding,
+            child: Row(
+              children: [
+                Icon(
+                  _iconForTab(entry.tab),
+                  size: AppTokens.iconMD,
+                  color: colorScheme.primary,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       _HighlightedText(
-                        text: entry.subtitleIn(
+                        text: entry.titleIn(
                           SettingsTextScope.languageOf(context),
                         ),
                         query: query,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
+                      if (entry.subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        _HighlightedText(
+                          text: entry.subtitleIn(
+                            SettingsTextScope.languageOf(context),
+                          ),
+                          query: query,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.10),
-                  borderRadius: AppTokens.borderRadiusAll,
-                ),
-                child: Text(
-                  context.settingsText(_tabLabel(entry.tab)),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colorScheme.primary,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Icon(
-                FluentIcons.chevron_right_24_regular,
-                size: AppTokens.iconSM,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary.withValues(alpha: 0.10),
+                    borderRadius: AppTokens.borderRadiusAll,
+                  ),
+                  child: Text(
+                    context.settingsText(_tabLabel(entry.tab)),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  FluentIcons.chevron_right_24_regular,
+                  size: AppTokens.iconSM,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),

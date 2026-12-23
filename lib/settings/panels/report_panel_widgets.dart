@@ -23,19 +23,33 @@ import 'package:path_provider/path_provider.dart';
 
 /// Pieces shared by the book, plugin and app report panels.
 
-/// The action row under a saved or sent report.
+/// The action row under a saved or sent report, indented to the row's text.
 Widget buildReportActions({required List<Widget> children}) {
-  return Padding(
-    padding: const EdgeInsetsDirectional.only(start: 56, end: 16, bottom: 12),
-    child: Align(
-      alignment: AlignmentDirectional.centerEnd,
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        alignment: WrapAlignment.end,
-        children: children,
-      ),
-    ),
+  return Builder(
+    builder: (context) {
+      final density = AppDensity.of(context);
+      final side = density.listRowPadding.left;
+      // The icon and the gap after it, as in [SettingsCard.compactRows].
+      final textInset =
+          AppTokens.iconLG +
+          (density.isCompact ? AppTokens.spaceSMD : AppTokens.spaceMD);
+      return Padding(
+        padding: EdgeInsetsDirectional.only(
+          start: side + textInset,
+          end: side,
+          bottom: density.titleContentGap,
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Wrap(
+            spacing: AppTokens.spaceSM,
+            runSpacing: AppTokens.spaceSM,
+            alignment: WrapAlignment.end,
+            children: children,
+          ),
+        ),
+      );
+    },
   );
 }
 
