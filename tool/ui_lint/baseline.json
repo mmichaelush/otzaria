@@ -571,7 +571,6 @@
       ],
       "lib/library/view/library_browser.dart": [
         {"scope":"_LibraryBrowserState._buildCategoryHeaderRow","fp":"f9cd5bdc","n":1},
-        {"scope":"_LibraryBrowserState._buildSecondaryRow","fp":"ebe52bba","n":1},
         {"scope":"_LibraryBrowserState._buildTopicsSelection","fp":"4dbd7630","n":1}
       ],
       "lib/library/view/otzar_book_dialog.dart": [

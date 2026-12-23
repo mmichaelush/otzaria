@@ -976,7 +976,10 @@ class _LibraryBrowserState extends State<LibraryBrowser>
     if (showDafYomi) {
       children.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: AppDensity.of(context).isCompact ? AppTokens.space2XS : 6,
+          ),
           child: Center(
             child: LibraryDafYomi(
               dafEnabled: !isLibraryEmpty,

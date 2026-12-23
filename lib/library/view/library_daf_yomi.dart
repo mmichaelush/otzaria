@@ -2,6 +2,7 @@ import 'package:otzaria_icons/otzaria_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:kosher_dart/kosher_dart.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/tools/calendar/bloc/calendar_cubit.dart';
 import 'package:otzaria/tools/open_tool_tab.dart';
 import 'package:otzaria/tools/calendar/helpers/calendar_date_helpers.dart';
@@ -53,6 +54,11 @@ class _LibraryDafYomiState extends State<LibraryDafYomi> {
     final dafText = '$tractate ${formatAmud(dafAmud)}';
     final dateText = getHebrewDateFormattedAsString(calendarDay);
 
+    // במגע הכפתור נשאר בגובה הרגיל: לכפתור עם תווית אין שטח מגע נפרד
+    // מהגובה המצויר (§2.5.6).
+    final compact =
+        AppDensity.of(context).isCompact && !BarButton.isTouch(context);
+
     // בחלון צר או בהגדלת טקסט שני הכפתורים לא נכנסים בשורה: הדף היומי יורד
     // לשורה שנייה במקום לגלוש.
     final content = Wrap(
@@ -62,6 +68,7 @@ class _LibraryDafYomiState extends State<LibraryDafYomi> {
         Tooltip(
           message: 'פתח לוח שנה',
           child: BarButton.text(
+            compact: compact,
             text: dateText,
             icon: OtzariaIcons.calendar_24_regular,
             onPressed: _openCalendar,
@@ -70,6 +77,7 @@ class _LibraryDafYomiState extends State<LibraryDafYomi> {
         Tooltip(
           message: 'פתח דף יומי: $dafText',
           child: BarButton.text(
+            compact: compact,
             text: dafText,
             icon: OtzariaIcons.book_24_regular,
             onPressed: widget.dafEnabled

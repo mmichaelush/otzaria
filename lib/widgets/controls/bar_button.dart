@@ -134,12 +134,12 @@ class BarButton extends StatelessWidget {
     this.isLoading = false,
     this.tooltip = '',
     this.maxLines,
+    this.compact = false,
   }) : _variant = _Variant.text,
        iconWidget = null,
        iconSize = null,
        selected = false,
        label = null,
-       compact = false,
        flipInRtl = false;
 
   @override
@@ -162,6 +162,9 @@ class BarButton extends StatelessWidget {
                 ? theme.disabledColor
                 : cs.onSurfaceVariant,
           ),
+          minimumSize: compact
+              ? const WidgetStatePropertyAll(Size(0, compactIconButtonSize))
+              : null,
         );
     return TextButtonTheme(
       data: TextButtonThemeData(style: mergedStyle),
