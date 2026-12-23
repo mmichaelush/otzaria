@@ -20,6 +20,7 @@ import 'package:otzaria/settings/engine/settings_repository.dart';
 import 'package:otzaria/theme/theme_exports.dart';
 import 'package:otzaria/widgets/layout/app_card.dart';
 import 'package:otzaria/widgets/lists/nav_tree_tile.dart';
+import 'package:otzaria/widgets/navigation/nav_side_panel.dart';
 import 'package:otzaria/widgets/text/otzaria_search_field.dart';
 
 import '../design_system/responsive/responsive_harness.dart';
@@ -466,6 +467,67 @@ void main() {
       expect(padding(), kNavTreeListPadding);
       await _change(tester, const ResponsiveViewport(1366, 700, compact: true));
       expect(padding(), const EdgeInsets.symmetric(vertical: 4));
+      run
+        ..release()
+        ..expectClean();
+    });
+  });
+
+  group('חלונית הניווט בפתיחת המסך', () {
+    final tree = find.byType(NavTreeFocusGroup);
+    final toggle = find.byType(NavPanelToggleButton);
+    bool isOpen(WidgetTester tester) =>
+        tester.widget<NavSidePanel>(find.byType(NavSidePanel)).isOpen;
+
+    for (final (viewport, open) in const [
+      (ResponsiveViewport(1366, 768), true),
+      (ResponsiveViewport(800, 600), true),
+      (ResponsiveViewport(645, 900), true),
+      (ResponsiveViewport(600, 900), false),
+      (ResponsiveViewport(600, 900, compact: true), false),
+      (ResponsiveViewport(360, 800), false),
+      (ResponsiveViewport(360, 800, compact: true), false),
+    ]) {
+      _test('${open ? 'פתוחה לצד' : 'סגורה, וכל הרוחב להערות'} '
+          '@ ${viewport.label}', (tester) async {
+        final run = await _pump(tester, viewport);
+        expect(isOpen(tester), open);
+        final edit = find.byTooltip('עריכה').first;
+        // כשאין מקום לצד ההערות החלונית לא מכסה אותן.
+        expectVisible(tester, run, edit, name: 'כפתור בכרטיס הראשון');
+        expect(edit.hitTestable(), findsOneWidget);
+        if (!open) {
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+          expect(isOpen(tester), isTrue);
+          expect(tree.hitTestable(), findsOneWidget);
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+          expect(isOpen(tester), isFalse);
+        }
+        run
+          ..release()
+          ..expectClean();
+      });
+    }
+
+    _test('חלון שנפתח צר והורחב מציג את החלונית, וסגירה ידנית נשמרת', (
+      tester,
+    ) async {
+      final run = await _pump(tester, const ResponsiveViewport(600, 900));
+      final screen = tester.state(find.byType(PersonalNotesManagerScreen));
+      expect(isOpen(tester), isFalse);
+      await _change(tester, const ResponsiveViewport(1366, 768));
+      expect(isOpen(tester), isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await _change(tester, const ResponsiveViewport(600, 900));
+      await _change(tester, const ResponsiveViewport(1366, 768));
+      expect(isOpen(tester), isFalse);
+      expect(
+        tester.state(find.byType(PersonalNotesManagerScreen)),
+        same(screen),
+      );
       run
         ..release()
         ..expectClean();

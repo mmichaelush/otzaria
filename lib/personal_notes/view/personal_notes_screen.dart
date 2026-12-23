@@ -51,6 +51,7 @@ import 'package:otzaria/utils/file/file_picker_dialog_options.dart';
 import 'package:otzaria/settings/services/safer_mode_guard.dart';
 import 'package:otzaria/settings/settings_exports.dart';
 import 'package:otzaria/widgets/navigation/app_top_bar.dart';
+import 'package:otzaria/widgets/layout/adaptive_side_pane.dart';
 import 'package:otzaria/widgets/layout/side_pane_specs.dart';
 import 'package:otzaria/widgets/navigation/nav_side_panel.dart';
 import 'package:otzaria/widgets/dialogs/app_dialog_frame.dart';
@@ -116,7 +117,9 @@ class _PersonalNotesManagerScreenState
   bool _isLoadingNotes = true;
   // קאש ל-TOC לכל ספר, לחישוב כתובת המיקום של ההערות. נטען עצלן פעם אחת.
   final Map<String, Future<List<TocEntry>?>> _tocFutureByBook = {};
-  bool _isNavigationVisible = true;
+
+  /// null עד הפריסה הראשונה: אז החלונית נפתחת רק אם היא נכנסת לצד ההערות.
+  bool? _navigationVisible;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final FocusNode _windowFocusNode = FocusNode(skipTraversal: true);
@@ -450,6 +453,11 @@ class _PersonalNotesManagerScreenState
       );
     }
 
+    // מאזין ל-context של המסך, ולכן נבנה כאן ולא בתוך ה-LayoutBuilder.
+    final dateFilterBanner = _dateRange == null
+        ? null
+        : _buildDateFilterBanner();
+
     return CallbackShortcuts(
       bindings: {
         currentWindowSearchActivator(context): () {
@@ -464,72 +472,83 @@ class _PersonalNotesManagerScreenState
           focusNode: _windowFocusNode,
           autofocus: true,
           onKeyEvent: _handleWindowKeyEvent,
-          child: Column(
-            children: [
-              // שורת כלים עליונה לכל רוחב העמוד
-              _buildTopBar(),
-              if (_isLoadingNotes) const LinearProgressIndicator(),
-              if (_hasNotesLoadError)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(NotesMessages.notesLoadIncomplete),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final navigationVisible = _navigationVisible ??=
+                  AdaptiveSidePane.fitsSideBySide(
+                    availableWidth: constraints.maxWidth,
+                    occupiedByPane: _navigationWidth,
+                    minMainContentWidth:
+                        SidePaneSpecs.personalNotes.minMainContentWidth,
+                  );
+              return Column(
+                children: [
+                  // שורת כלים עליונה לכל רוחב העמוד
+                  _buildTopBar(navigationVisible),
+                  if (_isLoadingNotes) const LinearProgressIndicator(),
+                  if (_hasNotesLoadError)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(NotesMessages.notesLoadIncomplete),
+                          ),
+                          ActionButton.recommended(
+                            text: 'נסה שוב',
+                            onPressed: _loadBooks,
+                          ),
+                        ],
                       ),
-                      ActionButton.recommended(
-                        text: 'נסה שוב',
-                        onPressed: _loadBooks,
+                    ),
+                  // תוכן העמוד
+                  Expanded(
+                    child: NavSidePanel(
+                      isOpen: navigationVisible,
+                      alignment: AlignmentDirectional
+                          .centerEnd, // ימין בעברית (RTL) - סרגל ניווט
+                      mainContent: Column(
+                        children: [
+                          ?dateFilterBanner,
+                          if (_selectedTag != null) _buildTagFilterBanner(),
+                          Expanded(
+                            child: BlocListener<LibraryBloc, LibraryState>(
+                              listenWhen: LibraryState.catalogChanged,
+                              listener: (_, _) {
+                                _tocFutureByBook.clear();
+                                if (_selectedFilter?.startsWith('/') ?? false) {
+                                  _scheduleSearch();
+                                }
+                              },
+                              child: _buildAllNotesList(),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                      paneWidth: _navigationWidth,
+                      minMainContentWidth:
+                          SidePaneSpecs.personalNotes.minMainContentWidth,
+                      onClose: () => setState(() => _navigationVisible = false),
+                      onOpen: () => setState(() => _navigationVisible = true),
+                      isResizable: true,
+                      minPaneWidth: SidePaneSpecs.personalNotes.minPaneWidth,
+                      maxPaneWidth: SidePaneSpecs.personalNotes.maxPaneWidth,
+                      onPaneWidthChanged: (nextWidth) {
+                        _navigationWidth = nextWidth;
+                      },
+                      paneContent: _buildNotesTree(),
+                    ),
                   ),
-                ),
-              // תוכן העמוד
-              Expanded(
-                child: NavSidePanel(
-                  isOpen: _isNavigationVisible,
-                  alignment: AlignmentDirectional
-                      .centerEnd, // ימין בעברית (RTL) - סרגל ניווט
-                  mainContent: Column(
-                    children: [
-                      if (_dateRange != null) _buildDateFilterBanner(),
-                      if (_selectedTag != null) _buildTagFilterBanner(),
-                      Expanded(
-                        child: BlocListener<LibraryBloc, LibraryState>(
-                          listenWhen: LibraryState.catalogChanged,
-                          listener: (_, _) {
-                            _tocFutureByBook.clear();
-                            if (_selectedFilter?.startsWith('/') ?? false) {
-                              _scheduleSearch();
-                            }
-                          },
-                          child: _buildAllNotesList(),
-                        ),
-                      ),
-                    ],
-                  ),
-                  paneWidth: _navigationWidth,
-                  minMainContentWidth:
-                      SidePaneSpecs.personalNotes.minMainContentWidth,
-                  onClose: () => setState(() => _isNavigationVisible = false),
-                  onOpen: () => setState(() => _isNavigationVisible = true),
-                  isResizable: true,
-                  minPaneWidth: SidePaneSpecs.personalNotes.minPaneWidth,
-                  maxPaneWidth: SidePaneSpecs.personalNotes.maxPaneWidth,
-                  onPaneWidthChanged: (nextWidth) {
-                    _navigationWidth = nextWidth;
-                  },
-                  paneContent: _buildNotesTree(),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  Widget _buildTopBar() {
+  Widget _buildTopBar(bool navigationVisible) {
     return Builder(
       builder: (context) {
         final isCompact = AppDensity.of(context).isCompact;
@@ -594,10 +613,9 @@ class _PersonalNotesManagerScreenState
           leadingItems: [
             AppTopBarItem(
               widget: NavPanelToggleButton(
-                isOpen: _isNavigationVisible,
-                onToggle: () => setState(() {
-                  _isNavigationVisible = !_isNavigationVisible;
-                }),
+                isOpen: navigationVisible,
+                onToggle: () =>
+                    setState(() => _navigationVisible = !navigationVisible),
               ),
             ),
           ],
