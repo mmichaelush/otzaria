@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:logging/logging.dart';
 import 'package:otzaria/core/messages/tools_messages.dart';
 import 'package:otzaria/core/ui_snack.dart';
+import 'package:otzaria/theme/theme_exports.dart';
 import 'package:otzaria/widgets/dialogs/dialogs_exports.dart';
 
 import '../providers/shamor_zachor_data_provider.dart';
@@ -41,7 +42,55 @@ class CategoryBooksGrid extends StatefulWidget {
 
 class _CategoryBooksGridState extends State<CategoryBooksGrid> {
   static final Logger _logger = Logger('CategoryBooksGrid');
+
+  /// גובה תא של כרטיס ספר: כרטיס מלא (שם בשתי שורות, תגית "הושלם" בשורה
+  /// משלה, ארבע טבעות ופירוט) נכנס בלי גלילה בתוך הכרטיס.
+  static const double _cardExtent = 264;
+  static const double _cardExtentCompact = 220;
+
   final Set<String> _locallyRemovedBookKeys = <String>{};
+
+  static double _cardExtentOf(AppDensity density) =>
+      density.isCompact ? _cardExtentCompact : _cardExtent;
+
+  /// הגלילה של המסך, כדי לשמור את המקום במעבר צפיפות. נלקחת מההודעה ולא
+  /// מ-controller, כדי שהרשימה תישאר הגלילה הראשית של המסך.
+  ScrollableState? _scrollable;
+  AppDensity? _density;
+
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth == 0) {
+      _scrollable = Scrollable.maybeOf(notification.context);
+    }
+    return false;
+  }
+
+  /// הכרטיסים מתקצרים או מתארכים, ואותו היסט בפיקסלים היה מראה ספרים אחרים:
+  /// ההיסט משתנה ביחס של גובה השורה.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final density = AppDensity.of(context);
+    final old = _density;
+    _density = density;
+    final scrollable = _scrollable;
+    if (old == null ||
+        old == density ||
+        scrollable == null ||
+        !scrollable.mounted) {
+      return;
+    }
+    final target =
+        scrollable.position.pixels *
+        (_cardExtentOf(density) + density.spacing(AppTokens.spaceMD)) /
+        (_cardExtentOf(old) + old.spacing(AppTokens.spaceMD));
+    if (target <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !scrollable.mounted) return;
+      final position = scrollable.position;
+      position.jumpTo(target.clamp(0.0, position.maxScrollExtent));
+    });
+  }
 
   /// תת-קטגוריות פתוחות. כולן מתחילות מקופלות, כדי שהמסך ייפתח בסיכום.
   final Set<String> _expandedSections = <String>{};
@@ -65,7 +114,14 @@ class _CategoryBooksGridState extends State<CategoryBooksGrid> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetrics,
+        child: _buildContent(context),
+      );
+
+  Widget _buildContent(BuildContext context) {
+    final density = AppDensity.of(context);
     if (widget.category == null &&
         widget.searchResults == null &&
         widget.categoryName != 'custom_books_virtual') {
@@ -144,7 +200,7 @@ class _CategoryBooksGridState extends State<CategoryBooksGrid> {
                   // Reuse each book's counts across the total and its section.
                   final counts = <BookDetails, ({int learned, int total})>{};
                   return ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(density.panelPadding),
                     children: [
                       // ב"כל הספרים" אין סיכום: היחידות שונות (דפים, פרקים).
                       if (!isAllBooksVirtual) ...[
@@ -156,7 +212,7 @@ class _CategoryBooksGridState extends State<CategoryBooksGrid> {
                             counts,
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        SizedBox(height: density.sectionGap),
                       ],
                       // 1. Direct books in this category (only if NOT "All Books")
                       if (!isAllBooksVirtual)
@@ -186,7 +242,9 @@ class _CategoryBooksGridState extends State<CategoryBooksGrid> {
                             }
 
                             return Padding(
-                              padding: const EdgeInsets.only(bottom: 24),
+                              padding: EdgeInsets.only(
+                                bottom: density.sectionGap,
+                              ),
                               child: _buildSection(
                                 'ספרים ב${widget.category!.name}',
                                 directBooks,
@@ -241,7 +299,11 @@ class _CategoryBooksGridState extends State<CategoryBooksGrid> {
                                 progressProvider,
                                 counts,
                               ),
-                            const SizedBox(height: 32),
+                            SizedBox(
+                              height: density.isCompact
+                                  ? density.sectionGap
+                                  : AppTokens.spaceXL,
+                            ),
                           ],
                         );
                       }),
@@ -337,7 +399,9 @@ class _CategoryBooksGridState extends State<CategoryBooksGrid> {
 
   Widget _buildSectionHeader(String title) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(
+        bottom: AppDensity.of(context).titleContentGap,
+      ),
       child: Row(
         children: [
           Icon(
@@ -398,19 +462,24 @@ class _CategoryBooksGridState extends State<CategoryBooksGrid> {
     ShamorZachorDataProvider dataProvider, {
     bool shrinkWrap = false,
   }) {
+    final density = AppDensity.of(context);
+    final gap = density.spacing(AppTokens.spaceMD);
     return FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(),
       child: GridView.builder(
-        padding: shrinkWrap ? EdgeInsets.zero : const EdgeInsets.all(16),
+        padding: shrinkWrap
+            ? EdgeInsets.zero
+            : EdgeInsets.all(density.panelPadding),
         physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
         shrinkWrap: shrinkWrap,
         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 350,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
+          crossAxisSpacing: gap,
+          mainAxisSpacing: gap,
           // scale(1) תומך בהגדלה לא-לינארית, והטבעות והריפוד לא מצטמצמים.
           mainAxisExtent:
-              264 * math.max(1.0, MediaQuery.textScalerOf(context).scale(1)),
+              _cardExtentOf(density) *
+              math.max(1.0, MediaQuery.textScalerOf(context).scale(1)),
         ),
         itemCount: books.length,
         itemBuilder: (context, index) {

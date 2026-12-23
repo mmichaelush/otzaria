@@ -111,8 +111,9 @@ class CategoryProgressCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final density = AppDensity.of(context);
     return AppCard(
-      padding: const EdgeInsets.all(AppTokens.spaceMD),
+      padding: EdgeInsets.all(density.panelPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -124,7 +125,7 @@ class CategoryProgressCard extends StatelessWidget {
               color: Theme.of(context).colorScheme.primary,
             ),
           ),
-          const SizedBox(height: AppTokens.spaceSMD),
+          SizedBox(height: density.titleContentGap),
           CategoryProgressRow(progress: progress),
         ],
       ),
@@ -159,6 +160,7 @@ class CategoryProgressSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final density = AppDensity.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -210,14 +212,14 @@ class CategoryProgressSection extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppTokens.spaceSM),
+                  SizedBox(height: density.spacing(AppTokens.spaceSM)),
                   CategoryProgressRow(progress: progress),
                 ],
               ),
             ),
           ),
         ),
-        const SizedBox(height: AppTokens.spaceSMD),
+        SizedBox(height: density.titleContentGap),
         if (expanded) child,
       ],
     );

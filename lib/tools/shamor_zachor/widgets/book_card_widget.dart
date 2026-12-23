@@ -189,6 +189,8 @@ class _BookCardWidgetState extends State<BookCardWidget> {
       );
     }
 
+    final density = AppDensity.of(context);
+    final gap = density.spacing(AppTokens.spaceSM);
     return FocusableActionDetector(
       focusNode: _focusNode,
       mouseCursor: SystemMouseCursors.click,
@@ -201,11 +203,13 @@ class _BookCardWidgetState extends State<BookCardWidget> {
         ),
       },
       child: AppCard(
-        margin: const EdgeInsets.symmetric(vertical: 4),
+        margin: EdgeInsets.symmetric(
+          vertical: density.spacing(AppTokens.spaceXS),
+        ),
         onTap: () => widget.onTap?.call(),
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.all(12.0),
+            padding: density.cardPadding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -231,10 +235,10 @@ class _BookCardWidgetState extends State<BookCardWidget> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 8),
+                          SizedBox(height: gap),
                           Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                            spacing: AppTokens.spaceSM,
+                            runSpacing: gap,
                             children: [
                               MetaChip(
                                 icon: FluentIcons.folder_24_regular,
@@ -263,10 +267,10 @@ class _BookCardWidgetState extends State<BookCardWidget> {
                     ],
                   ],
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: density.titleContentGap),
                 // Progress / Completion info - מחזורים מרובים
                 _buildCyclesProgressInfo(context),
-                const SizedBox(height: 12),
+                SizedBox(height: density.spacing(AppTokens.spaceSMD)),
               ],
             ),
           ),
@@ -311,7 +315,9 @@ class _BookCardWidgetState extends State<BookCardWidget> {
           ],
         ),
         if (currentIndex != null) ...[
-          const SizedBox(height: AppTokens.spaceSM),
+          SizedBox(
+            height: AppDensity.of(context).spacing(AppTokens.spaceSM),
+          ),
           Text(
             '${(_cycleProgress[currentIndex] * _totalItems).round()}'
             ' מתוך $_totalItems',
