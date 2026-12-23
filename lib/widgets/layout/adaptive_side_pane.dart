@@ -63,7 +63,7 @@ class AdaptiveSidePane extends StatefulWidget {
   narrowPaneBuilder;
   final bool autoHandleResponsiveVisibility;
 
-  /// רווח עליון ל-scrollbar thumb — null = ברירת מחדל (_kWideTopGap).
+  /// רווח עליון ל-scrollbar thumb — null = ברירת מחדל (_kTopGap).
   /// העבר 0 כשיש כותרת קבועה בראש הפאנל שכבר יוצרת הפרדה ויזואלית.
   final double? scrollbarTopMargin;
 
@@ -174,22 +174,28 @@ class _AdaptiveSidePaneState extends State<AdaptiveSidePane> {
     ),
   );
 
-  static const double _kWideTopGap = 14;
-  static const double _kWideBottomGap = 10;
+  static const double _kTopGap = 14;
+  static const double _kBottomGap = 10;
   static const double _kWideOuterSideGap = 10;
   static const double _kWideInnerSideGap = 12;
 
   // במצב הצמדה החלונית נצמדת לכל הקצוות (ראש, תחתית ודופן חיצונית) ללא
   // מרווחים — היא ממשיכה את הסרגל העליון ומגיעה עד קצוות החלון.
-  double get _wideTopGap => widget.attachToTopEdge ? 0 : _kWideTopGap;
-  double get _wideBottomGap => widget.attachToTopEdge ? 0 : _kWideBottomGap;
+  double get _wideTopGap => widget.attachToTopEdge ? 0 : _topGap;
+  double get _wideBottomGap => widget.attachToTopEdge ? 0 : _bottomGap;
   double get _wideOuterSideGap =>
       widget.attachToTopEdge ? 0 : _kWideOuterSideGap;
   double get _wideInnerSideGap =>
       widget.attachToTopEdge ? 0 : _kWideInnerSideGap;
-  static const double _kNarrowTopGap = 14;
-  static const double _kNarrowBottomGap = 10;
   static const double _kNarrowSideGap = 10;
+
+  /// הרווח מעל ומתחת לחלונית שאינה צמודה, בפריסה הרחבה ובשכבה: 14/10,
+  /// ובמצומצם 4/4. הרווחים שבצדדים לא תלויים בצפיפות: שטח הלחיצה של ידית
+  /// הגרירה נשען עליהם ([_buildWideHandleLayer]).
+  double get _topGap =>
+      AppDensity.of(context).isCompact ? AppTokens.spaceXS : _kTopGap;
+  double get _bottomGap =>
+      AppDensity.of(context).isCompact ? AppTokens.spaceXS : _kBottomGap;
 
   @override
   void initState() {
@@ -301,7 +307,7 @@ class _AdaptiveSidePaneState extends State<AdaptiveSidePane> {
     final scrollbarWrapped = ScrollbarTheme(
       data: ScrollbarTheme.of(
         context,
-      ).copyWith(mainAxisMargin: widget.scrollbarTopMargin ?? _kWideTopGap),
+      ).copyWith(mainAxisMargin: widget.scrollbarTopMargin ?? _kTopGap),
       child: ScrollConfiguration(
         behavior: EdgeScrollbarBehavior(
           paneOnRight ? ScrollbarOrientation.right : ScrollbarOrientation.left,
@@ -891,8 +897,8 @@ class _AdaptiveSidePaneState extends State<AdaptiveSidePane> {
                       children: [
                         // ui-lint: allow UIL-021 — צד פיזי בכוונה: alignment של החלונית מתורגם לשמאל או לימין קבוע (_isPaneOnRight), לא לפי הכיוון (q10 Q17 A)
                         Positioned(
-                          top: _kNarrowTopGap,
-                          bottom: _kNarrowBottomGap,
+                          top: _topGap,
+                          bottom: _bottomGap,
                           right: paneOnRight ? _kNarrowSideGap : null,
                           left: paneOnRight ? null : _kNarrowSideGap,
                           width: currentWidth,
@@ -918,8 +924,8 @@ class _AdaptiveSidePaneState extends State<AdaptiveSidePane> {
                         if (showHandle)
                           // ui-lint: allow UIL-021 — צד פיזי בכוונה: alignment של החלונית מתורגם לשמאל או לימין קבוע (_isPaneOnRight), לא לפי הכיוון (q10 Q17 A)
                           Positioned(
-                            top: _kNarrowTopGap,
-                            bottom: _kNarrowBottomGap,
+                            top: _topGap,
+                            bottom: _bottomGap,
                             right: paneOnRight ? handleInset : null,
                             left: paneOnRight ? null : handleInset,
                             child: AnimatedOpacity(
