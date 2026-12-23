@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:otzaria/settings/engine/app_settings_store.dart';
@@ -208,7 +209,14 @@ Future<TestGesture> _hoverRow(WidgetTester tester, String name) async {
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 void main() {
-  setUpAll(() => Settings.init(cacheProvider: MemoryCacheProvider()));
+  setUpAll(() async {
+    await Settings.init(cacheProvider: MemoryCacheProvider());
+    // סרגל הבחירה מודד את כפתורי הטקסט: בגופן הבדיקה המרובע הם רחבים פי
+    // שניים ממה שהמשתמש רואה, ולא היו נכנסים בשורה.
+    final roboto = FontLoader('Roboto')
+      ..addFont(rootBundle.load('fonts/Rubik-VariableFont_wght.ttf'));
+    await roboto.load();
+  });
 
   testWidgets('שורת תוסף מציגה את נקודת האמון מהחנות', (tester) async {
     final updates = PluginUpdatesCubit(

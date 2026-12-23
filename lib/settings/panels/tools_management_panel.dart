@@ -773,85 +773,108 @@ class _ActionBar extends StatelessWidget {
     (p) => p.manifest.permissions.contains(pluginRunOnStartupPermission),
   );
 
+  /// פעולות הבחירה בסדר התצוגה; אותן פעולות כטקסט וכאייקון.
+  List<_BulkAction> _actions(BuildContext context) {
+    final hasSelection = selectedIds.isNotEmpty;
+    return [
+      _BulkAction(
+        icon: _allSelectedHiddenFromTools
+            ? FluentIcons.eye_24_regular
+            : FluentIcons.eye_off_24_regular,
+        label: context.settingsText(
+          _allSelectedHiddenFromTools ? 'הצג' : 'הסתר',
+        ),
+        onPressed: _selectedPagePlugins.isNotEmpty
+            ? () => _onToggleShowInTools(context)
+            : null,
+      ),
+      _BulkAction(
+        icon: _allSelectedArePinnedToNav
+            ? FluentIcons.pin_24_filled
+            : FluentIcons.pin_24_regular,
+        label: context.settingsText(
+          _allSelectedArePinnedToNav ? 'הסר מניווט' : 'הצמד לניווט',
+        ),
+        onPressed: _selectedPagePlugins.isNotEmpty
+            ? () => _onTogglePinNavRail(context)
+            : null,
+      ),
+      _BulkAction(
+        icon: _allSelectedPluginsEnabled
+            ? FluentIcons.pause_circle_24_regular
+            : FluentIcons.play_circle_24_regular,
+        label: context.settingsText(
+          _allSelectedPluginsEnabled ? 'השבת' : 'הפעל',
+        ),
+        onPressed: hasSelection ? () => _onToggleEnabled(context) : null,
+      ),
+      _BulkAction(
+        icon: _allSelectedHaveNetworkAccess
+            ? FluentIcons.globe_prohibited_24_regular
+            : FluentIcons.globe_24_regular,
+        label: context.settingsText(
+          _allSelectedHaveNetworkAccess ? 'דחיה מהרשת' : 'גישה לרשת',
+        ),
+        onPressed: hasSelection && _anySelectedHasNetworkPermission
+            ? () => _setNetworkAccess(
+                context,
+                granted: !_allSelectedHaveNetworkAccess,
+              )
+            : null,
+      ),
+      _BulkAction(
+        icon: _allSelectedHaveStartupEnabled
+            ? FluentIcons.power_24_filled
+            : FluentIcons.power_24_regular,
+        label: context.settingsText(
+          _allSelectedHaveStartupEnabled
+              ? 'ביטול הפעלה ברקע'
+              : 'אישור הפעלה ברקע',
+        ),
+        onPressed: hasSelection && _anySelectedHasStartupPermission
+            ? () => _setRunOnStartup(
+                context,
+                granted: !_allSelectedHaveStartupEnabled,
+              )
+            : null,
+      ),
+      _BulkAction(
+        icon: FluentIcons.delete_24_regular,
+        label: context.settingsText('מחק'),
+        filled: false,
+        onPressed: hasSelection ? () => _onDelete(context) : null,
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final hasSelection = selectedIds.isNotEmpty;
-
+    final actions = _actions(context);
     return SizedBox(
       width: double.infinity,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 0,
-          children: [
-            ActionButton.neutral(
-              icon: _allSelectedHiddenFromTools
-                  ? FluentIcons.eye_24_regular
-                  : FluentIcons.eye_off_24_regular,
-              text: context.settingsText(
-                _allSelectedHiddenFromTools ? 'הצג' : 'הסתר',
-              ),
-              onPressed: _selectedPagePlugins.isNotEmpty
-                  ? () => _onToggleShowInTools(context)
-                  : null,
-            ),
-            ActionButton.neutral(
-              icon: _allSelectedArePinnedToNav
-                  ? FluentIcons.pin_24_filled
-                  : FluentIcons.pin_24_regular,
-              text: context.settingsText(
-                _allSelectedArePinnedToNav ? 'הסר מניווט' : 'הצמד לניווט',
-              ),
-              onPressed: _selectedPagePlugins.isNotEmpty
-                  ? () => _onTogglePinNavRail(context)
-                  : null,
-            ),
-            ActionButton.neutral(
-              icon: _allSelectedPluginsEnabled
-                  ? FluentIcons.pause_circle_24_regular
-                  : FluentIcons.play_circle_24_regular,
-              text: context.settingsText(
-                _allSelectedPluginsEnabled ? 'השבת' : 'הפעל',
-              ),
-              onPressed: hasSelection ? () => _onToggleEnabled(context) : null,
-            ),
-            ActionButton.neutral(
-              icon: _allSelectedHaveNetworkAccess
-                  ? FluentIcons.globe_prohibited_24_regular
-                  : FluentIcons.globe_24_regular,
-              text: context.settingsText(
-                _allSelectedHaveNetworkAccess ? 'דחיה מהרשת' : 'גישה לרשת',
-              ),
-              onPressed: hasSelection && _anySelectedHasNetworkPermission
-                  ? () => _setNetworkAccess(
-                      context,
-                      granted: !_allSelectedHaveNetworkAccess,
-                    )
-                  : null,
-            ),
-            ActionButton.neutral(
-              icon: _allSelectedHaveStartupEnabled
-                  ? FluentIcons.power_24_filled
-                  : FluentIcons.power_24_regular,
-              text: context.settingsText(
-                _allSelectedHaveStartupEnabled
-                    ? 'ביטול הפעלה ברקע'
-                    : 'אישור הפעלה ברקע',
-              ),
-              onPressed: hasSelection && _anySelectedHasStartupPermission
-                  ? () => _setRunOnStartup(
-                      context,
-                      granted: !_allSelectedHaveStartupEnabled,
-                    )
-                  : null,
-            ),
-            ActionButton.ghost(
-              icon: FluentIcons.delete_24_regular,
-              text: context.settingsText('מחק'),
-              onPressed: hasSelection ? () => _onDelete(context) : null,
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final iconsOnly = !_BulkAction.textButtonsFit(
+              context,
+              actions,
+              constraints.maxWidth,
+            );
+            // במגע שטח הלחיצה (48) גדול מהכפתור, והרווח כבר בתוכו.
+            final touch = AppDensity.minTapTarget(context) > 40;
+            return Wrap(
+              spacing: !iconsOnly
+                  ? _BulkAction.textSpacing
+                  : touch
+                  ? 0
+                  : AppTokens.spaceXS,
+              children: [
+                for (final action in actions)
+                  _BulkActionButton(action: action, iconOnly: iconsOnly),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -1163,7 +1186,9 @@ class _PluginRow extends StatefulWidget {
 }
 
 class _PluginRowState extends State<_PluginRow> {
+  /// הגובה המזערי: כותרת ושורת תגים. השורה גדלה כשהטקסט מוגדל.
   static const double _rowHeight = 72;
+  static const double _rowHeightCompact = 60;
   static const double _iconSlot = 44;
   // רוחב שמור לפריט (סמל, כותרת מינימלית, ריפודים) לפני אזור הפעולות.
   static const double _reservedWidth = 190;
@@ -1447,9 +1472,14 @@ class _PluginRowState extends State<_PluginRow> {
       (cubit) => cubit.state.trustMarkFor(plugin),
     );
 
-    final tile = SizedBox(
-      height: _rowHeight,
+    final compact = AppDensity.of(context).isCompact;
+    final tile = ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: compact ? _rowHeightCompact : _rowHeight,
+      ),
       child: ListTile(
+        minTileHeight: compact ? _rowHeightCompact : null,
+        minVerticalPadding: compact ? AppTokens.spaceXS : null,
         // במצב בחירה לחיצה על השורה מסמנת אותה, ולכן ריחוף כמו בכל שורה
         // לחיצה (DD-06, q10 שאלה 3).
         hoverColor: widget.isSelectionMode
@@ -1528,6 +1558,115 @@ class _PluginRowState extends State<_PluginRow> {
           child: const SizedBox.shrink(),
         ),
       ],
+    );
+  }
+}
+
+/// פעולה אחת בסרגל הבחירה ([_ActionBar]).
+class _BulkAction {
+  const _BulkAction({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.filled = true,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// false = כפתור בלי מילוי (מחיקה).
+  final bool filled;
+
+  /// הרווח בין כפתורי הטקסט.
+  static const double textSpacing = AppTokens.spaceSM;
+
+  /// מה שכפתור טקסט תופס מלבד התווית: ריפוד 16 ו-24, אייקון 18 ורווח 8;
+  /// בכפתור בלי מילוי הריפוד 12 ו-16.
+  static const double _filledChrome = 66;
+  static const double _ghostChrome = 54;
+
+  /// האם כל כפתורי הטקסט נכנסים בשורה אחת ברוחב [width], במדידת התוויות
+  /// בגופן ובהגדלת הטקסט שבפועל.
+  static bool textButtonsFit(
+    BuildContext context,
+    List<_BulkAction> actions,
+    double width,
+  ) {
+    var needed = textSpacing * (actions.length - 1);
+    for (final action in actions) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: action.label,
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      needed += painter.width + (action.filled ? _filledChrome : _ghostChrome);
+      painter.dispose();
+    }
+    return needed <= width;
+  }
+}
+
+/// כפתור בסרגל הבחירה: טקסט, או אייקון עם אותו טקסט ברמז. המעבר ביניהם מחליף
+/// את סוג הכפתור, ולכן הפוקוס מוחזק כאן ועובר לכפתור החדש.
+class _BulkActionButton extends StatefulWidget {
+  const _BulkActionButton({required this.action, required this.iconOnly});
+
+  final _BulkAction action;
+  final bool iconOnly;
+
+  @override
+  State<_BulkActionButton> createState() => _BulkActionButtonState();
+}
+
+class _BulkActionButtonState extends State<_BulkActionButton> {
+  final FocusNode _focusNode = FocusNode(debugLabel: 'plugin_bulk_action');
+
+  @override
+  void didUpdateWidget(_BulkActionButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.iconOnly == widget.iconOnly || !_focusNode.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final action = widget.action;
+    if (widget.iconOnly) {
+      return AppIconButton(
+        icon: Icon(action.icon),
+        tooltip: action.label,
+        fill: action.filled ? AppIconButtonFill.tonal : null,
+        extent: AppDensity.minTapTarget(context) > 40 ? null : 40,
+        focusNode: _focusNode,
+        onPressed: action.onPressed,
+      );
+    }
+    if (!action.filled) {
+      return ActionButton.ghost(
+        icon: action.icon,
+        text: action.label,
+        focusNode: _focusNode,
+        onPressed: action.onPressed,
+      );
+    }
+    return ActionButton.neutral(
+      icon: action.icon,
+      text: action.label,
+      focusNode: _focusNode,
+      onPressed: action.onPressed,
     );
   }
 }

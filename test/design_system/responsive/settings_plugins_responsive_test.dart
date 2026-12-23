@@ -52,6 +52,7 @@ import 'package:otzaria/settings/engine/settings_event.dart';
 import 'package:otzaria/settings/engine/settings_repository.dart';
 import 'package:otzaria/settings/engine/settings_state.dart';
 import 'package:otzaria/settings/l10n/settings_language.dart';
+import 'package:otzaria/settings/panels/tools_management_panel.dart';
 import 'package:otzaria/settings/services/custom_folders/bloc/custom_folders_bloc.dart';
 import 'package:otzaria/settings/view/settings_screen.dart';
 import 'package:otzaria/settings/widgets/settings_tab_scroll_view.dart';
@@ -421,10 +422,19 @@ void main() {
     },
     verify: (tester, run) async {
       expectVisible(tester, run, find.byTooltip('ביטול'), name: 'יציאה מבחירה');
+      // כשכפתורי הטקסט לא נכנסים בשורה הפעולה היא אייקון, והשם בטולטיפ.
+      Finder action(String label) => find.descendant(
+        of: find.byType(PluginSelectionBar),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              (w is Text && w.data == label) ||
+              (w is Tooltip && w.message == label),
+        ),
+      );
       // הסרגל מחוץ לאזור הגלילה: כל פעולה חייבת להיות גלויה מיד.
-      await expectReachable(tester, run, find.text('מחק'), name: 'מחק');
+      await expectReachable(tester, run, action('מחק'), name: 'מחק');
       // יש תוסף כבוי ברשימה, ולכן אחרי "בחר הכל" הפעולה היא "הפעל".
-      await expectReachable(tester, run, find.text('הפעל'), name: 'הפעל');
+      await expectReachable(tester, run, action('הפעל'), name: 'הפעל');
     },
   );
 
