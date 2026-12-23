@@ -90,6 +90,7 @@ import 'package:otzaria/text_book/view/selection/selection_sync_controller.dart'
 import 'package:otzaria/widgets/navigation/panel_tab_header.dart';
 import 'package:otzaria/workspaces/bloc/workspace_bloc.dart';
 import 'package:otzaria/workspaces/bloc/workspace_state.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_motion.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 
@@ -1693,205 +1694,223 @@ class _PageShapeScreenState extends State<PageShapeScreen>
           0.5,
         ) *
         pageHeight;
+    final handleGap = _HorizontalDragHandle.gapOf(context);
     final page = Row(
       children: [
         Expanded(
-          child: Column(
+          // הידית מעל הטורים ולא ביניהם: במצומצם היא תופסת פחות גובה משטח
+          // הגרירה שלה, והיתרה גולשת על קצות הטורים שמשני צדיה.
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    if (_isCommentatorVisible(
-                      'left',
-                      _leftCommentator,
-                    )) ...[
-                      if (_leftCommentator != null) ...[
-                        _rotatedLabel(
-                          _leftCommentator!,
-                          quarterTurns: 1,
-                        ),
-                        const SizedBox(width: 4),
-                        SizedBox(
-                          width: leftWidth,
-                          child: _commentaryPane(
-                            'left',
-                            _leftCommentator!,
-                          ),
-                        ),
-                      ] else ...[
-                        SizedBox(
-                          width: leftWidth,
-                          child: _emptyColumn(
-                            'left',
-                          ),
-                        ),
-                      ],
-                      _verticalDragHandle(
-                        onDragDelta:
-                            (
-                              delta,
-                            ) => dragSide(
-                              isLeft: true,
-                              width: leftWidth - delta,
+              Column(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        if (_isCommentatorVisible(
+                          'left',
+                          _leftCommentator,
+                        )) ...[
+                          if (_leftCommentator != null) ...[
+                            _rotatedLabel(
+                              _leftCommentator!,
+                              quarterTurns: 1,
                             ),
-                      ),
-                    ],
-                    Expanded(
-                      child: _buildMainText(state),
-                    ),
-                    if (_shouldShowRightPane(
-                      state,
-                    )) ...[
-                      _verticalDragHandle(
-                        onDragDelta:
-                            (
-                              delta,
-                            ) => dragSide(
-                              isLeft: false,
-                              width: rightWidth + delta,
+                            const SizedBox(width: 4),
+                            SizedBox(
+                              width: leftWidth,
+                              child: _commentaryPane(
+                                'left',
+                                _leftCommentator!,
+                              ),
                             ),
-                      ),
-                      if (_rightPaneSelectableCommentators(
-                            state,
-                          ).isNotEmpty ||
-                          (_rightCommentator != null &&
-                              !state.commentatorsLoaded)) ...[
-                        SizedBox(
-                          width: rightWidth,
-                          child: _buildRightPane(
-                            state,
-                          ),
-                        ),
-                        if (_rightPaneLabel(
-                              state,
-                            ) !=
-                            null) ...[
-                          const SizedBox(width: 4),
-                          _rotatedLabel(
-                            _rightPaneLabel(
-                              state,
-                            )!,
-                            quarterTurns: 3,
+                          ] else ...[
+                            SizedBox(
+                              width: leftWidth,
+                              child: _emptyColumn(
+                                'left',
+                              ),
+                            ),
+                          ],
+                          _verticalDragHandle(
+                            onDragDelta:
+                                (
+                                  delta,
+                                ) => dragSide(
+                                  isLeft: true,
+                                  width: leftWidth - delta,
+                                ),
                           ),
                         ],
-                      ] else ...[
-                        SizedBox(
-                          width: rightWidth,
-                          child: _emptyColumn(
-                            'right',
-                          ),
+                        Expanded(
+                          child: _buildMainText(state),
                         ),
-                      ],
-                    ],
-                  ],
-                ),
-              ),
-              if (showBottom || showBottomRight) ...[
-                _HorizontalDragHandle(
-                  leftWidth: leftWidth,
-                  rightWidth: rightWidth,
-                  leftCommentator: _leftCommentator,
-                  rightCommentator: _rightPaneLabel(
-                    state,
-                  ),
-                  onPanUpdate: (details) {
-                    setState(() {
-                      _bottomHeight = pageShapeFraction(
-                        (bottomHeight - details.delta.dy).clamp(
-                          80.0,
-                          math.max(
-                            80.0,
-                            pageHeight * 0.5,
+                        if (_shouldShowRightPane(
+                          state,
+                        )) ...[
+                          _verticalDragHandle(
+                            onDragDelta:
+                                (
+                                  delta,
+                                ) => dragSide(
+                                  isLeft: false,
+                                  width: rightWidth + delta,
+                                ),
                           ),
-                        ),
-                        pageHeight,
-                      );
-                    });
-                  },
-                  onPanEnd: _saveSizes,
-                ),
-                SizedBox(
-                  height: bottomHeight,
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: showBottomRight
-                            ? Row(
-                                children: [
-                                  if (showBottom) ...[
-                                    _rotatedLabel(
-                                      _bottomCommentator!,
-                                      quarterTurns: 1,
-                                    ),
-                                    const SizedBox(
-                                      width: 4,
-                                    ),
-                                    SizedBox(
-                                      width: bottomLeftWidth,
-                                      child: _commentaryPane(
-                                        'bottom',
-                                        _bottomCommentator!,
-                                        isBottom: true,
-                                      ),
-                                    ),
-                                    _verticalDragHandle(
-                                      onDragDelta:
-                                          (
-                                            delta,
-                                          ) {
-                                            setState(() {
-                                              _bottomLeftWidth =
-                                                  pageShapeFraction(
-                                                    (bottomLeftWidth - delta)
-                                                        .clamp(
-                                                          100.0,
-                                                          bottomLeftMax,
-                                                        ),
-                                                    freeWidth,
-                                                  );
-                                            });
-                                          },
-                                    ),
-                                  ],
-                                  Expanded(
-                                    child: _commentaryPane(
-                                      'bottomRight',
-                                      _bottomRightCommentator!,
-                                      isBottom: true,
-                                    ),
-                                  ),
-                                  const SizedBox(
-                                    width: 4,
-                                  ),
-                                  _rotatedLabel(
-                                    _bottomRightCommentator!,
-                                    quarterTurns: 3,
-                                  ),
-                                ],
-                              )
-                            : Row(
-                                children: [
-                                  _rotatedLabel(
-                                    _bottomCommentator!,
-                                    quarterTurns: 1,
-                                  ),
-                                  const SizedBox(
-                                    width: 4,
-                                  ),
-                                  Expanded(
-                                    child: _commentaryPane(
-                                      'bottom',
-                                      _bottomCommentator!,
-                                      isBottom: true,
-                                    ),
-                                  ),
-                                ],
+                          if (_rightPaneSelectableCommentators(
+                                state,
+                              ).isNotEmpty ||
+                              (_rightCommentator != null &&
+                                  !state.commentatorsLoaded)) ...[
+                            SizedBox(
+                              width: rightWidth,
+                              child: _buildRightPane(
+                                state,
                               ),
+                            ),
+                            if (_rightPaneLabel(
+                                  state,
+                                ) !=
+                                null) ...[
+                              const SizedBox(width: 4),
+                              _rotatedLabel(
+                                _rightPaneLabel(
+                                  state,
+                                )!,
+                                quarterTurns: 3,
+                              ),
+                            ],
+                          ] else ...[
+                            SizedBox(
+                              width: rightWidth,
+                              child: _emptyColumn(
+                                'right',
+                              ),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (showBottom || showBottomRight) ...[
+                    SizedBox(height: handleGap),
+                    SizedBox(
+                      height: bottomHeight,
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: showBottomRight
+                                ? Row(
+                                    children: [
+                                      if (showBottom) ...[
+                                        _rotatedLabel(
+                                          _bottomCommentator!,
+                                          quarterTurns: 1,
+                                        ),
+                                        const SizedBox(
+                                          width: 4,
+                                        ),
+                                        SizedBox(
+                                          width: bottomLeftWidth,
+                                          child: _commentaryPane(
+                                            'bottom',
+                                            _bottomCommentator!,
+                                            isBottom: true,
+                                          ),
+                                        ),
+                                        _verticalDragHandle(
+                                          onDragDelta:
+                                              (
+                                                delta,
+                                              ) {
+                                                setState(() {
+                                                  _bottomLeftWidth =
+                                                      pageShapeFraction(
+                                                        (bottomLeftWidth -
+                                                                delta)
+                                                            .clamp(
+                                                              100.0,
+                                                              bottomLeftMax,
+                                                            ),
+                                                        freeWidth,
+                                                      );
+                                                });
+                                              },
+                                        ),
+                                      ],
+                                      Expanded(
+                                        child: _commentaryPane(
+                                          'bottomRight',
+                                          _bottomRightCommentator!,
+                                          isBottom: true,
+                                        ),
+                                      ),
+                                      const SizedBox(
+                                        width: 4,
+                                      ),
+                                      _rotatedLabel(
+                                        _bottomRightCommentator!,
+                                        quarterTurns: 3,
+                                      ),
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      _rotatedLabel(
+                                        _bottomCommentator!,
+                                        quarterTurns: 1,
+                                      ),
+                                      const SizedBox(
+                                        width: 4,
+                                      ),
+                                      Expanded(
+                                        child: _commentaryPane(
+                                          'bottom',
+                                          _bottomCommentator!,
+                                          isBottom: true,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
+                  ],
+                ],
+              ),
+              if (showBottom || showBottomRight)
+                PositionedDirectional(
+                  start: 0,
+                  end: 0,
+                  bottom:
+                      bottomHeight -
+                      (_HorizontalDragHandle.hitHeight - handleGap) / 2,
+                  child: _HorizontalDragHandle(
+                    leftWidth: leftWidth,
+                    rightWidth: rightWidth,
+                    leftCommentator: _leftCommentator,
+                    rightCommentator: _rightPaneLabel(
+                      state,
+                    ),
+                    onPanUpdate: (details) {
+                      setState(() {
+                        _bottomHeight = pageShapeFraction(
+                          (bottomHeight - details.delta.dy).clamp(
+                            80.0,
+                            math.max(
+                              80.0,
+                              pageHeight * 0.5,
+                            ),
+                          ),
+                          pageHeight,
+                        );
+                      });
+                    },
+                    onPanEnd: _saveSizes,
                   ),
                 ),
-              ],
             ],
           ),
         ),
@@ -3478,6 +3497,13 @@ class _HorizontalDragHandle extends StatelessWidget {
     required this.onPanEnd,
   });
 
+  /// שטח הגרירה, בכל צפיפות.
+  static const double hitHeight = 16;
+
+  /// הרווח שהידית תופסת בין הטורים: 16, ובמצומצם 8.
+  static double gapOf(BuildContext context) =>
+      AppDensity.of(context).isCompact ? AppTokens.spaceSM : hitHeight;
+
   @override
   Widget build(BuildContext context) {
     Widget buildDividerLine(double? width) {
@@ -3497,7 +3523,7 @@ class _HorizontalDragHandle extends StatelessWidget {
     }
 
     return SizedBox(
-      height: 16,
+      height: hitHeight,
       child: Stack(
         alignment: Alignment.center,
         children: [
