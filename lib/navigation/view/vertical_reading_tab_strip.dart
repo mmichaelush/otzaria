@@ -11,12 +11,22 @@ import 'package:otzaria/tabs/bloc/tabs_event.dart';
 import 'package:otzaria/tabs/bloc/tabs_state.dart';
 import 'package:otzaria/tabs/models/searching_tab.dart';
 import 'package:otzaria/tabs/models/tab.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_tokens.dart';
+import 'package:otzaria/widgets/controls/bar_button.dart';
 import 'package:otzaria/widgets/misc/app_menu_exports.dart';
 import 'package:otzaria/widgets/misc/middle_click_autoscroll.dart';
 
-/// גובה שורת כרטיסיה בעמודה האנכית.
+/// גובה שורת כרטיסיה בעמודה האנכית, בצפיפות רגילה.
 const double kVerticalTabHeight = 38;
+const double _kVerticalTabHeightCompact = 32;
+
+/// [kVerticalTabHeight] לפי הצפיפות: 38, ובמצומצם בדסקטופ 32. במגע השורה לא
+/// קטנה (§2.5.6).
+double verticalTabHeightOf(BuildContext context) =>
+    AppDensity.of(context).isCompact && !BarButton.isTouch(context)
+    ? _kVerticalTabHeightCompact
+    : kVerticalTabHeight;
 
 /// רוחב העמודה במצב מכווץ — רק אייקוני סוג הכרטיסיה.
 const double kCollapsedTabsColumnWidth = 48;
@@ -82,6 +92,7 @@ class _VerticalReadingTabStripState extends State<VerticalReadingTabStrip> {
         if (!state.hasOpenTabs) return const SizedBox.shrink();
 
         final tabsWithTwin = tabsWithTwinTitle(state.tabs);
+        final tabHeight = verticalTabHeightOf(context);
         return buildTabsReadingTabStrip(
           context,
           state: state,
@@ -89,7 +100,7 @@ class _VerticalReadingTabStripState extends State<VerticalReadingTabStrip> {
           axis: Axis.vertical,
           scrollable: true,
           crossExtent: widget.width,
-          widths: [for (final _ in state.tabs) kVerticalTabHeight],
+          widths: [for (final _ in state.tabs) tabHeight],
           tabBuilder: (tab, index, extent) => SizedBox(
             height: extent,
             child: _buildTab(

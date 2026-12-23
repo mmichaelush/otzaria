@@ -12,10 +12,12 @@ import 'package:otzaria/settings/engine/settings_bloc.dart';
 import 'package:otzaria/settings/engine/settings_event.dart';
 import 'package:otzaria/settings/engine/settings_repository.dart';
 import 'package:otzaria/settings/l10n/settings_l10n_exports.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_surfaces.dart';
 import 'package:otzaria/tour/tour_target_keys.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 import 'package:otzaria/theme/layout_tokens.dart';
+import 'package:otzaria/widgets/controls/bar_button.dart';
 import 'package:otzaria/widgets/layout/resizable_drag_handle.dart';
 import 'package:otzaria/widgets/misc/rtl_icon.dart';
 import 'package:otzaria/theme/app_motion.dart';
@@ -344,7 +346,11 @@ class _ReadingTabsSidePanelState extends State<ReadingTabsSidePanel> {
           );
         }
         return SizedBox(
-          height: 36,
+          // במצומצם בדסקטופ כגובה הכפתורים הקטנים שבה ([AppIconButtonSize.small]).
+          height:
+              AppDensity.of(context).isCompact && !BarButton.isTouch(context)
+              ? 32
+              : 36,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: buttons,
