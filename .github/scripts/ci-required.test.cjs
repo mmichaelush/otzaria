@@ -100,12 +100,26 @@ test('only a full commit id is accepted', async () => {
 
 test('the status is re-evaluated on PR changes, at the start of a retry and after every PR check', () => {
   const text = workflowText('ci_required.yml');
-  assert.match(text, /pull_request_target:\n\s+types: \[opened, reopened, synchronize, labeled, unlabeled, edited, ready_for_review\]/);
+  assert.match(workflowText('ci_required_request.yml'), /pull_request_target:\n\s+types: \[opened, reopened, synchronize, labeled, unlabeled, edited, ready_for_review\]/);
+  assert.doesNotMatch(text, /pull_request_target:/);
+  assert.match(text, /github\.event\.workflow_run\.path == '\.github\/workflows\/ci_required_request\.yml'/);
   assert.match(text, /workflow_run:\n(?:\s+#.*\n)?\s+workflows: \['\*\*', '!CI required', '!Automerge', '!Auto-Draft Failed CI', '!CI retry on dev and flaky log', '!Dev health'\]/);
   assert.match(text, /github\.event\.workflow_run\.event == 'pull_request'/);
   // Only trusted code from the base runs, never the PR's.
   assert.doesNotMatch(text, /^\s+(ref|repository): .*pull_request\.head/m);
   assert.match(text, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
+});
+
+test('a PR change reaches the status through a request that is never cancelled and holds nothing', () => {
+  const request = workflowText('ci_required_request.yml');
+  // Runs of the job that writes are cancelled for newer ones; on workflow_run they are dev's, not checks of the PR.
+  assert.match(request, /^name: CI required request$/m);
+  assert.doesNotMatch(workflowText('ci_required.yml').split(/^  workflow_run:\s*$/m)[1].match(/workflows: \[[^\]]*\]/)[0], /CI required request/);
+  assert.match(workflowText('ci_required.yml'), /^\s+types: \[in_progress, completed\]$/m);
+  assert.doesNotMatch(request, /concurrency:/);
+  assert.match(request, /^permissions: \{\}$/m);
+  assert.doesNotMatch(request, /^\s+permissions:\s*$|actions\/checkout|secrets\.|^\s+run:/m);
+  assert.doesNotMatch(request.replaceAll('context.payload.pull_request.head.sha', ''), /pull_request\.(head|title|body)|head_ref/);
 });
 
 test('the other workflow_run listeners ignore CI required, and automerge waits for it', () => {

@@ -15,11 +15,11 @@ run-name: CI required (${{ github.event.action || github.event_name }})
 # נספרות רק ריצות של ה-PR הזה מאז שהבסיס שלו נקבע (.github/scripts/ci-required-runs.cjs).
 # אין כאן checkout של קוד ה-PR: הקוד והגדרות ה-workflows נקראים מענף ברירת המחדל.
 # הסטטוס שייך ל-SHA, ולכן לכל SHA כותב אחד בכל רגע: ה-job בשם report, בקבוצת concurrency לפי ה-SHA.
+# שינוי ב-PR מגיע דרך ci_required_request.yml (pull_request_target), שהסיום שלו מפעיל כאן workflow_run:
+# כך ריצת report שבוטלה לטובת חדשה רצה על dev ולא מופיעה ב-PR כבדיקה שבוטלה.
 # הסריקה לפי שעה (וההרצה הידנית) רק מוצאת סטטוסים שאינם תואמים את המצב, למשל כשאירוע workflow_run אבד,
 # ומעבירה את ה-SHA שלהם לאותו job.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, labeled, unlabeled, edited, ready_for_review]
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -74,7 +74,8 @@ jobs:
     # find מדולג באירוע של PR.
     if: >-
       !cancelled() &&
-      (github.event_name == 'pull_request_target' ||
+      ((github.event.workflow_run.event == 'pull_request_target' && github.event.action == 'completed' &&
+        github.event.workflow_run.path == '.github/workflows/ci_required_request.yml') ||
        (github.event.workflow_run.event == 'pull_request' &&
         (github.event.action == 'completed' || github.event.workflow_run.run_attempt > 1)) ||
        (needs.find.result == 'success' && needs.find.outputs.shas != '[]'))
@@ -90,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sha: ${{ fromJSON(needs.find.outputs.shas || format('["{0}"]', github.event.pull_request.head.sha || github.event.workflow_run.head_sha)) }}
+        sha: ${{ fromJSON(needs.find.outputs.shas || format('["{0}"]', github.event.workflow_run.head_sha)) }}
     # כל ריצה קוראת את המצב הנוכחי, ולכן ריצה ישנה שבוטלה לטובת חדשה לא מאבדת דבר,
     # וריצה חדשה מתחילה רק אחרי שהישנה הסתיימה. סיומי workflows רבים בבת אחת מתכנסים לריצה אחת.
     concurrency:

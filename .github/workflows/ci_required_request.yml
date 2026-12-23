@@ -1,0 +1,24 @@
+name: CI required request
+run-name: CI required request (${{ github.event.action }})
+
+# שינוי ב-PR (דחיפה, תווית, עריכה) מבקש מ-CI required (ci_required.yml) לחשב מחדש את הסטטוס.
+# ה-job כאן רק מסתיים, והסיום שלו מפעיל את ci_required.yml ב-workflow_run. כך ה-job שכותב את
+# הסטטוס, ושריצות שלו מבוטלות לטובת חדשות, רץ על dev ואינו מופיע ב-PR כבדיקה שבוטלה.
+# אין כאן checkout, אין הרשאות ואין קריאה של טקסט מה-PR.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled, unlabeled, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  request:
+    name: Request CI required status
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Hand the head commit to CI required
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            core.info(`CI required reads ${context.payload.pull_request.head.sha} when this run ends`);
