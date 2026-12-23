@@ -352,8 +352,9 @@ class _SearchResultsLayoutState extends State<SearchResultsLayout> {
                 flexible: true,
                 widget: widget.countsBuilder(context, collapseMenus),
               ),
-              // לחצן העין קיים רק בפריסה הרחבה — שם יש חלונית תצוגה מקדימה.
-              if (isWideLayout)
+              // לחצן העין קיים בכל מקום שהחלונית נפתחת בו, גם כשהיא צפה מעל
+              // תוצאות צרות.
+              if (searchPreviewAvailable(context))
                 AppTopBarItem(
                   dividerBefore: true,
                   widget: _buildPreviewToggleButton(),
