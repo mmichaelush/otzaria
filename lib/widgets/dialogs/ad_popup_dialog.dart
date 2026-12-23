@@ -8,11 +8,13 @@ import 'package:otzaria/models/support_organization.dart';
 import 'package:otzaria/services/ad_popup_service.dart';
 import 'package:otzaria/services/support_organizations_service.dart';
 import 'package:otzaria/theme/app_surfaces.dart';
+import 'package:otzaria/theme/layout_tokens.dart';
 import 'package:otzaria/utils/ui/image_decode_size.dart';
 import 'package:otzaria/widgets/feedback/app_future_builder.dart';
 import 'package:otzaria/widgets/controls/action_buttons.dart';
 import 'package:otzaria/widgets/controls/app_icon_button.dart';
 import 'package:otzaria/widgets/misc/app_menu_exports.dart';
+import 'package:otzaria/widgets/dialogs/app_dialog_frame.dart';
 import 'package:otzaria/widgets/dialogs/dialog_teardown.dart';
 
 const _organizationsLoadError = 'לא ניתן לטעון את פרטי הארגונים';
@@ -156,6 +158,10 @@ class _AdPopupDialogState extends State<AdPopupDialog>
       child: ScaleTransition(
         scale: _entryScale,
         child: Dialog(
+          // בחלון צר, כמו שאר הדיאלוגים: 8 מכל צד ולא 40 (null = 40).
+          insetPadding: WindowClass.of(context).isCompact
+              ? AppDialogSize.compactInset
+              : null,
           backgroundColor: AppSurfaces.panelBackground(context),
           child: Container(
             constraints: BoxConstraints(
