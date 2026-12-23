@@ -484,13 +484,10 @@ class _WidthAwareIndent extends SingleChildRenderObjectWidget {
 
 class _RenderWidthAwareIndent extends RenderShiftedBox {
   _RenderWidthAwareIndent({
-    required double indent,
-    required double minHeight,
-    required TextDirection textDirection,
-  }) : _indent = indent,
-       _minHeight = minHeight,
-       _textDirection = textDirection,
-       super(null);
+    required this._indent,
+    required this._minHeight,
+    required this._textDirection,
+  }) : super(null);
 
   double _indent;
   set indent(double value) {
