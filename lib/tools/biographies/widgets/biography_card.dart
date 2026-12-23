@@ -124,6 +124,7 @@ class _BiographyCardState extends State<BiographyCard> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final density = AppDensity.of(context);
     final bodyStyle = TextStyle(
       fontSize: AppTokens.fontMD,
       height: 1.5,
@@ -132,8 +133,8 @@ class _BiographyCardState extends State<BiographyCard> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final textWidth =
-            constraints.maxWidth - AppTokens.cardPadding.horizontal;
+        // הריפוד של ToolResultCardShell.
+        final textWidth = constraints.maxWidth - density.cardPadding.horizontal;
         final summary = _bio.summary;
         final clamped =
             summary != null &&
@@ -145,12 +146,20 @@ class _BiographyCardState extends State<BiographyCard> {
               maxWidth: textWidth,
               cache: _summaryOverflowCache,
             );
-        return _buildCard(cs, bodyStyle, _hasDetails || clamped);
+        return _buildCard(cs, density, bodyStyle, _hasDetails || clamped);
       },
     );
   }
 
-  Widget _buildCard(ColorScheme cs, TextStyle bodyStyle, bool hasBody) {
+  Widget _buildCard(
+    ColorScheme cs,
+    AppDensity density,
+    TextStyle bodyStyle,
+    bool hasBody,
+  ) {
+    final partPadding = EdgeInsets.only(
+      top: density.spacing(AppTokens.spaceSM),
+    );
     final mutedStyle = TextStyle(
       fontSize: AppTokens.fontMD,
       color: cs.onSurfaceVariant,
@@ -205,7 +214,7 @@ class _BiographyCardState extends State<BiographyCard> {
             ),
           if (_bio.eraLabel != null || _bio.generation != null)
             Padding(
-              padding: const EdgeInsets.only(top: AppTokens.spaceSM),
+              padding: partPadding,
               child: Wrap(
                 spacing: AppTokens.spaceSM,
                 runSpacing: AppTokens.spaceXS,
@@ -225,7 +234,7 @@ class _BiographyCardState extends State<BiographyCard> {
             ),
           if (_bio.born != null || _bio.died != null)
             Padding(
-              padding: const EdgeInsets.only(top: AppTokens.spaceSM),
+              padding: partPadding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: AppTokens.spaceXS,
@@ -241,7 +250,7 @@ class _BiographyCardState extends State<BiographyCard> {
             ),
           if (_bio.summary != null)
             Padding(
-              padding: const EdgeInsets.only(top: AppTokens.spaceSM),
+              padding: partPadding,
               child: Text(
                 _bio.summary!,
                 style: bodyStyle,

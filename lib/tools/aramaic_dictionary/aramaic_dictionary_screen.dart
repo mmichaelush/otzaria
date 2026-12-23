@@ -315,10 +315,11 @@ class _AramaicDictionaryScreenState extends State<AramaicDictionaryScreen>
   }
 
   Widget _buildDirectionToggle() {
+    final density = AppDensity.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTokens.spaceMD,
-        vertical: AppTokens.spaceSM,
+      padding: EdgeInsets.symmetric(
+        horizontal: density.panelPadding,
+        vertical: density.spacing(AppTokens.spaceSM),
       ),
       child: Center(
         child: AppSegmentedControl<bool>(
@@ -346,7 +347,7 @@ class _AramaicDictionaryScreenState extends State<AramaicDictionaryScreen>
     final shown = math.min(_browseCount, entries.length);
     final remaining = entries.length - shown;
     return SuperListView.builder(
-      padding: const EdgeInsets.all(AppTokens.spaceMD),
+      padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
       itemCount: shown + (remaining > 0 ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == shown) {
@@ -393,7 +394,7 @@ class _AramaicDictionaryScreenState extends State<AramaicDictionaryScreen>
     }
 
     return SuperListView.builder(
-      padding: const EdgeInsets.all(AppTokens.spaceMD),
+      padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
       itemCount: _filteredResults.length,
       itemBuilder: (context, index) {
         final entry = _filteredResults[index];

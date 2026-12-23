@@ -18,15 +18,16 @@ class ToolResultsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final density = AppDensity.of(context);
     final text = Text(
       label,
       style: TextStyle(fontSize: AppTokens.fontSM, color: cs.onSurfaceVariant),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTokens.spaceMD,
-        AppTokens.spaceSM,
-        AppTokens.spaceMD,
+      padding: EdgeInsets.fromLTRB(
+        density.panelPadding,
+        density.spacing(AppTokens.spaceSM),
+        density.panelPadding,
         0,
       ),
       child: SizedBox(
@@ -45,7 +46,7 @@ class ToolResultsHeader extends StatelessWidget {
                 ],
               ),
             if (child != null) ...[
-              const SizedBox(height: AppTokens.spaceSM),
+              SizedBox(height: density.spacing(AppTokens.spaceSM)),
               child!,
             ],
           ],

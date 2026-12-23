@@ -493,7 +493,7 @@ class GematriaSearchScreenState extends State<GematriaSearchScreen>
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(AppTokens.spaceMD),
+      padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
       itemCount: _searchResults.length,
       itemBuilder: (context, index) {
         return GematriaResultCard(

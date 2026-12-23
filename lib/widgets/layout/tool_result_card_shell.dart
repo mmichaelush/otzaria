@@ -34,7 +34,10 @@ class ToolResultCardShell extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             borderRadius: AppTokens.borderRadiusAll,
-            child: Padding(padding: AppTokens.cardPadding, child: child),
+            child: Padding(
+              padding: AppDensity.of(context).cardPadding,
+              child: child,
+            ),
           ),
         ),
       ),

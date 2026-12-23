@@ -217,7 +217,7 @@ class _AcronymsDictionaryScreenState extends State<AcronymsDictionaryScreen>
         ),
         Expanded(
           child: SuperListView.builder(
-            padding: const EdgeInsets.all(AppTokens.spaceMD),
+            padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
             itemCount: _filteredResults.length,
             itemBuilder: (context, index) {
               final entry = _filteredResults[index];

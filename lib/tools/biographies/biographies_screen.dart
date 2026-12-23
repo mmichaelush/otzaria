@@ -304,6 +304,7 @@ class _BiographiesScreenState extends State<BiographiesScreen>
 
     if (_filteredResults.isEmpty) return _buildNoResults();
 
+    final panelPadding = AppDensity.of(context).panelPadding;
     // ScrollablePositionedList: גובה הכרטיסים משתנה, ו-ListView בונה בקפיצה של
     // פס הגלילה את כל הכרטיסים שבדרך (אלפים); כאן נבנים רק כרטיסי היעד.
     return ScrollablePositionedListScrollbar(
@@ -311,11 +312,11 @@ class _BiographiesScreenState extends State<BiographiesScreen>
       itemCount: _filteredResults.length,
       child: ScrollablePositionedList.builder(
         itemScrollController: _itemScrollController,
-        padding: const EdgeInsets.fromLTRB(
-          AppTokens.spaceMD,
+        padding: EdgeInsets.fromLTRB(
+          panelPadding,
           AppTokens.spaceXS,
-          AppTokens.spaceMD,
-          AppTokens.spaceMD,
+          panelPadding,
+          panelPadding,
         ),
         itemCount: _filteredResults.length,
         itemBuilder: (context, index) {
@@ -330,7 +331,7 @@ class _BiographiesScreenState extends State<BiographiesScreen>
     final bio = _opened.last;
     final previous = _opened.length > 1 ? _opened[_opened.length - 2] : null;
     return ListView(
-      padding: const EdgeInsets.all(AppTokens.spaceMD),
+      padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -392,6 +393,7 @@ class _BiographiesScreenState extends State<BiographiesScreen>
   /// One row of era chips across the window, scrolled sideways with the
   /// wheel or by dragging when they do not all fit.
   Widget _buildEraChips(BiographiesBundle bundle) {
+    final density = AppDensity.of(context);
     Widget chip(String label, String? era) => Padding(
       padding: const EdgeInsetsDirectional.only(end: AppTokens.spaceSM),
       child: ChoiceChip(
@@ -422,9 +424,9 @@ class _BiographiesScreenState extends State<BiographiesScreen>
         child: SingleChildScrollView(
           controller: _eraScroll,
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            AppTokens.spaceMD,
-            AppTokens.spaceSM,
+          padding: EdgeInsetsDirectional.fromSTEB(
+            density.panelPadding,
+            density.spacing(AppTokens.spaceSM),
             AppTokens.spaceSM,
             AppTokens.spaceXS,
           ),
