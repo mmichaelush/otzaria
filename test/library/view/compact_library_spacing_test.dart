@@ -425,15 +425,28 @@ void main() {
       final density = await pumpPanel(tester, compact: false);
       final regularTop = listTop(tester);
       final regularOpen = tester.getSize(open);
-      final regularLeft = tester.getRect(badge()).right;
+      // המרחק מקצה כרטיס השורות: השוליים עצמם נקבעים בעץ, ולא בכותרת.
+      double badgeInset() =>
+          tester
+              .getRect(
+                find
+                    .descendant(
+                      of: find.byType(NavTreeTile).first,
+                      matching: find.byType(InkWell),
+                    )
+                    .first,
+              )
+              .right -
+          tester.getRect(badge()).right;
+      final regularInset = badgeInset();
       expect(tester.getSize(badge()), const Size.square(44));
 
       density.value = true;
       await tester.pumpAndSettle();
       debugPrint('CATEGORY list top $regularTop->${listTop(tester)}');
       expect(tester.getSize(badge()), const Size.square(32));
-      // השוליים האופקיים לא השתנו, וגם לא כפתור הפתיחה.
-      expect(tester.getRect(badge()).right, regularLeft);
+      // היישור לכרטיס השורות לא השתנה, וגם לא כפתור הפתיחה.
+      expect(badgeInset(), regularInset);
       expect(tester.getSize(open), regularOpen);
       expect(listTop(tester), lessThanOrEqualTo(regularTop - 32));
     });
