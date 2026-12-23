@@ -6,15 +6,10 @@ import 'package:otzaria/widgets/layout/app_card.dart';
 import 'package:otzaria/widgets/misc/app_menu_exports.dart';
 import 'package:otzaria/theme/theme_exports.dart';
 
-/// ריפוד אחיד לשורה בכרטיס — מוגדר בתוך כל שורה (ולא על הכרטיס), כדי שהריחוף
-/// של שורות אינטראקטיביות (מתגים) ימלא את כל רוחב הכרטיס כמו במסך ההגדרות.
-const EdgeInsets kPrintingRowPadding = EdgeInsets.symmetric(
-  horizontal: 16,
-  vertical: 12,
-);
-
 /// כרטיס הגדרות עם כותרת ואייקון מחוץ לכרטיס (בסגנון [SettingsCard]),
-/// ו-[children] בתוך [AppCard.section] — מפריד אוטומטית בין השורות.
+/// ו-[children] בתוך [AppCard.section] — מפריד אוטומטית בין השורות. הריפוד
+/// ([AppDensity.listRowPadding]) בתוך כל שורה ולא על הכרטיס, כדי שהריחוף של
+/// שורות אינטראקטיביות (מתגים) ימלא את כל רוחב הכרטיס כמו במסך ההגדרות.
 class PrintingSectionCard extends StatelessWidget {
   final String title;
   final IconData icon;
@@ -30,12 +25,16 @@ class PrintingSectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final density = AppDensity.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 16),
+          padding: EdgeInsets.only(
+            top: density.spacing(AppTokens.spaceSMD),
+            bottom: density.spacing(AppTokens.spaceMD),
+          ),
           child: Row(
             children: [
               Icon(icon, size: AppTokens.iconMD, color: colorScheme.primary),
@@ -74,7 +73,7 @@ class PrintingSliderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: kPrintingRowPadding,
+      padding: AppDensity.of(context).listRowPadding,
       child: SettingsSliderTile(
         title: label,
         valueLabel: displayValue,
@@ -104,7 +103,7 @@ class PrintingDropdownRow extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: kPrintingRowPadding,
+      padding: AppDensity.of(context).listRowPadding,
       child: Row(
         children: [
           SizedBox(
@@ -143,7 +142,10 @@ class PrintingSwitchRow extends StatelessWidget {
     return InkWell(
       onTap: () => onChanged(!value),
       child: Padding(
-        padding: const EdgeInsets.only(left: 16, right: 16, top: 2, bottom: 2),
+        padding: EdgeInsets.symmetric(
+          horizontal: AppDensity.of(context).listRowPadding.left,
+          vertical: AppTokens.space2XS,
+        ),
         child: Row(
           children: [
             Expanded(

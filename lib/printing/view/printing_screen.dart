@@ -104,6 +104,7 @@ typedef _PdfFileExport = ({
 
 /// פריסת מסך ההדפסה: התצוגה המקדימה, ולצידה חלונית ההגדרות ברוחב קבוע עם
 /// שורת הפעולות. במסך צר החלונית היא החצי התחתון, כדי שהתצוגה לא תתכווץ.
+/// העץ זהה בשני המצבים: מעבר ביניהם שומר על הגלילה ועל הפוקוס בהגדרות.
 class _PrintLayout extends StatelessWidget {
   const _PrintLayout({
     required this.narrow,
@@ -130,7 +131,7 @@ class _PrintLayout extends StatelessWidget {
             child: ExcludeFocus(
               excluding: !settingsEnabled,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: settings,
@@ -146,9 +147,14 @@ class _PrintLayout extends StatelessWidget {
       direction: narrow ? Axis.vertical : Axis.horizontal,
       children: [
         Expanded(flex: narrow ? 5 : 1, child: preview),
-        narrow
-            ? Expanded(flex: 6, child: pane)
-            : SizedBox(width: 320, child: pane),
+        Flexible(
+          flex: narrow ? 6 : 0,
+          fit: FlexFit.tight,
+          child: SizedBox(
+            width: narrow ? null : _PrintingScreenState._settingsPaneWidth,
+            child: pane,
+          ),
+        ),
       ],
     );
   }
@@ -303,11 +309,21 @@ class _PrintingScreenState extends State<PrintingScreen> {
     return (format) => withMargin(format, margin, isCancelled);
   }
 
-  /// מתחת לרוחב הזה פאנל ההגדרות עובר מתחת לתצוגה המקדימה.
-  bool _isNarrowLayout(BuildContext context) =>
-      MediaQuery.sizeOf(context).width < _narrowLayoutBelow;
+  /// מתחת לרוחב הזה פאנל ההגדרות עובר מתחת לתצוגה המקדימה. בחלון נמוך
+  /// חצי-חצי לגובה לא משאיר מקום לאף אחד מהם, ולכן שם הם נשארים זה לצד זה
+  /// כל עוד לתצוגה נשאר [_previewMinWidth].
+  bool _isNarrowLayout(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.width <
+        (size.height < _lowLayoutBelow
+            ? _settingsPaneWidth + _previewMinWidth
+            : _narrowLayoutBelow);
+  }
 
   static const double _narrowLayoutBelow = 760;
+  static const double _lowLayoutBelow = 560;
+  static const double _settingsPaneWidth = 320;
+  static const double _previewMinWidth = 240;
 
   double fontSize = 15.0;
   String fontName =
@@ -2024,7 +2040,7 @@ class _PrintingScreenState extends State<PrintingScreen> {
         : null;
     if (text == null) return null;
     return Padding(
-      padding: kPrintingRowPadding,
+      padding: AppDensity.of(context).listRowPadding,
       child: Text(
         text,
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -2733,7 +2749,7 @@ class _PrintingScreenState extends State<PrintingScreen> {
             ),
           ),
           Padding(
-            padding: kPrintingRowPadding,
+            padding: AppDensity.of(context).listRowPadding,
             child: Text(
               pdfPageRangeSummary(
                 startPage: _pdfStartPage,
@@ -2816,7 +2832,7 @@ class _PrintingScreenState extends State<PrintingScreen> {
         icon: FluentIcons.document_page_number_24_regular,
         children: [
           Padding(
-            padding: kPrintingRowPadding,
+            padding: AppDensity.of(context).listRowPadding,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: Text(
@@ -3063,7 +3079,7 @@ class _PrintingScreenState extends State<PrintingScreen> {
   Widget _buildPrintExportFooter(BuildContext context) {
     final isPrint = _destination == _PrintDestination.printer;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
       child: Row(
         children: [
           Expanded(
@@ -3107,7 +3123,7 @@ class _PrintingScreenState extends State<PrintingScreen> {
           icon: FluentIcons.print_24_regular,
           children: [
             Padding(
-              padding: kPrintingRowPadding,
+              padding: AppDensity.of(context).listRowPadding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -3117,7 +3133,9 @@ class _PrintingScreenState extends State<PrintingScreen> {
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: AppDensity.of(context).spacing(AppTokens.spaceSM),
+                  ),
                   AppDropdownField<_PrintDestination>(
                     value: _destination,
                     entries: [
@@ -3145,7 +3163,9 @@ class _PrintingScreenState extends State<PrintingScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        SizedBox(
+          height: AppDensity.of(context).spacing(AppTokens.spaceSMD),
+        ),
       ],
     );
   }
@@ -3209,15 +3229,16 @@ class _PrintingScreenState extends State<PrintingScreen> {
           final sheetCount = cells <= 1
               ? pageCount
               : (pageCount + cells - 1) ~/ cells;
+          final gap = AppDensity.of(context).panelPadding;
           final list = ScrollablePositionedListScrollbar(
             scrollController: _itemScrollController,
             itemCount: sheetCount,
             child: ScrollablePositionedList.separated(
               itemScrollController: _itemScrollController,
               itemPositionsListener: _itemPositionsListener,
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(gap),
               itemCount: sheetCount,
-              separatorBuilder: (_, _) => const SizedBox(height: 16),
+              separatorBuilder: (_, _) => SizedBox(height: gap),
               itemBuilder: (context, index) {
                 return Center(
                   child: _buildSheet(
