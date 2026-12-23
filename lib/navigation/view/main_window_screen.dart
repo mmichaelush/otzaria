@@ -119,6 +119,7 @@ import 'package:otzaria/utils/ui/fullscreen_helper.dart';
 import 'package:otzaria/widgets/dialogs/app_dialogs.dart';
 import 'package:otzaria/widgets/navigation/nav_rail_column.dart';
 import 'package:otzaria/widgets/navigation/nav_rail_item.dart';
+import 'package:otzaria/widgets/navigation/nav_rail_labels.dart';
 import 'package:otzaria/plugins/services/plugin_page_launcher.dart';
 import 'package:otzaria/plugins/services/plugin_runtime_dispatcher.dart';
 import 'package:otzaria/plugins/models/plugin_book_identity.dart';
@@ -4675,44 +4676,54 @@ class MainWindowScreenState extends State<MainWindowScreen>
               final isExtensionsSelected =
                   _isToolsLauncherOpen &&
                   _launcherSection == ToolsLauncherSection.extensions;
-              final topItems = <Widget>[
-                for (int i = 0; i < _toolsNavIndex; i++)
-                  _buildNavRailItem(
-                    context,
-                    i,
-                    state.currentScreen,
-                    compact: isCompactRail,
-                  ),
-                if (!hideTools)
-                  _buildNavRailItem(
-                    context,
-                    _toolsNavIndex,
-                    state.currentScreen,
-                    selectedOverride: isToolsSelected,
-                    compact: isCompactRail,
-                  ),
-                _buildNavRailItem(
-                  context,
-                  _extensionsNavIndex,
-                  state.currentScreen,
-                  selectedOverride: isExtensionsSelected,
-                  compact: isCompactRail,
+              return NavRailColumn.builder(
+                labels: NavRailLabelPolicy.current.labelsFor(
+                  isCompact: isCompactRail,
+                  isExplicit: settingsState.compactMenuModeIsSet,
                 ),
-                for (int i = 0; i < pinnedItems.length; i++)
-                  _buildPinnedItemNavRailItem(
+                builder: (context, showLabels) => (
+                  items: [
+                    for (int i = 0; i < _toolsNavIndex; i++)
+                      _buildNavRailItem(
+                        context,
+                        i,
+                        state.currentScreen,
+                        compact: isCompactRail,
+                        showLabel: showLabels,
+                      ),
+                    if (!hideTools)
+                      _buildNavRailItem(
+                        context,
+                        _toolsNavIndex,
+                        state.currentScreen,
+                        selectedOverride: isToolsSelected,
+                        compact: isCompactRail,
+                        showLabel: showLabels,
+                      ),
+                    _buildNavRailItem(
+                      context,
+                      _extensionsNavIndex,
+                      state.currentScreen,
+                      selectedOverride: isExtensionsSelected,
+                      compact: isCompactRail,
+                      showLabel: showLabels,
+                    ),
+                    for (int i = 0; i < pinnedItems.length; i++)
+                      _buildPinnedItemNavRailItem(
+                        context,
+                        pinnedItems[i],
+                        isSelected: activePinnedIndex == i,
+                        compact: isCompactRail,
+                        showLabel: showLabels,
+                      ),
+                  ],
+                  bottomItem: _buildNavRailItem(
                     context,
-                    pinnedItems[i],
-                    isSelected: activePinnedIndex == i,
+                    _settingsNavIndex,
+                    state.currentScreen,
                     compact: isCompactRail,
+                    showLabel: showLabels,
                   ),
-              ];
-              return NavRailColumn(
-                items: topItems,
-                bottomItem: _buildNavRailItem(
-                  context,
-                  _settingsNavIndex,
-                  state.currentScreen,
-                  compact: isCompactRail,
                 ),
               );
             },
@@ -4787,6 +4798,7 @@ class MainWindowScreenState extends State<MainWindowScreen>
     Screen currentScreen, {
     bool? selectedOverride,
     bool compact = false,
+    bool showLabel = true,
   }) {
     final item = _navData[index];
     final isSelected =
@@ -4817,6 +4829,7 @@ class MainWindowScreenState extends State<MainWindowScreen>
       tourItemKey: _windowKeys.tour.mainNavigationItems[index],
       isTourHighlighted: isTourHighlighted,
       compact: compact,
+      showLabel: showLabel,
     );
   }
 
@@ -4825,6 +4838,7 @@ class MainWindowScreenState extends State<MainWindowScreen>
     _PinnedToolNavItem item, {
     bool isSelected = false,
     bool compact = false,
+    bool showLabel = true,
   }) {
     return NavRailItem(
       icon: item.icon,
@@ -4839,6 +4853,7 @@ class MainWindowScreenState extends State<MainWindowScreen>
         openToolTabById(context, item.toolId);
       },
       compact: compact,
+      showLabel: showLabel,
     );
   }
 
