@@ -55,6 +55,13 @@ class AddBooksToTrackingDialog extends StatefulWidget {
 class _AddBooksToTrackingDialogState extends State<AddBooksToTrackingDialog> {
   static const int _minSearchQueryLength = 2;
 
+  /// הזחה לכל רמה בעץ. במצומצם חצי, כדי שבעץ עמוק יישאר רוחב לשמות.
+  static const double _treeIndent = AppTokens.spaceLG;
+  static const double _treeIndentCompact = AppTokens.spaceSMD;
+
+  static double _indentOf(AppDensity density) =>
+      density.isCompact ? _treeIndentCompact : _treeIndent;
+
   final TextEditingController _searchController = TextEditingController();
   final Map<String, bool> _expansionState = {};
   final Map<Object, Book> _selectedBooks = {};
@@ -209,7 +216,7 @@ class _AddBooksToTrackingDialogState extends State<AddBooksToTrackingDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildSearchField(),
-          const SizedBox(height: AppTokens.spaceMD),
+          SizedBox(height: AppDensity.of(context).spacing(AppTokens.spaceMD)),
           Expanded(child: _buildBody(colorScheme)),
         ],
       ),
@@ -280,6 +287,7 @@ class _AddBooksToTrackingDialogState extends State<AddBooksToTrackingDialog> {
     if (!hasChildren) return const SizedBox.shrink();
 
     final isExpanded = _expansionState[category.path] ?? false;
+    final density = AppDensity.of(context);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -289,14 +297,20 @@ class _AddBooksToTrackingDialogState extends State<AddBooksToTrackingDialog> {
             _expansionState[category.path] = !isExpanded;
           }),
           child: Container(
+            // במצומצם הריפוד קטן, ושטח הלחיצה נשמר (סעיף 2.5.6).
+            constraints: BoxConstraints(
+              minHeight: density.isCompact
+                  ? AppDensity.minTapTarget(context)
+                  : 0,
+            ),
             decoration: BoxDecoration(
               border: Border(bottom: listDialogRowDivider(context)),
             ),
             padding: EdgeInsetsDirectional.only(
-              start: AppTokens.spaceMD + (level * AppTokens.spaceLG),
-              end: AppTokens.spaceMD,
-              top: AppTokens.spaceSMD,
-              bottom: AppTokens.spaceSMD,
+              start: density.panelPadding + level * _indentOf(density),
+              end: density.panelPadding,
+              top: density.spacing(AppTokens.spaceSMD),
+              bottom: density.spacing(AppTokens.spaceSMD),
             ),
             child: Row(
               children: [
@@ -364,6 +378,7 @@ class _AddBooksToTrackingDialogState extends State<AddBooksToTrackingDialog> {
         ? 'ספר חיצוני — לא נתמך במעקב'
         : 'ספר ללא מזהה — לא נתמך במעקב';
 
+    final density = AppDensity.of(context);
     // The indent lives in contentPadding so the divider spans the full width.
     return CheckboxListTile(
       shape: Border(bottom: listDialogRowDivider(context)),
@@ -374,8 +389,8 @@ class _AddBooksToTrackingDialogState extends State<AddBooksToTrackingDialog> {
           : (v) => _toggleBook(book, v ?? false),
       controlAffinity: ListTileControlAffinity.leading,
       contentPadding: EdgeInsetsDirectional.only(
-        start: AppTokens.spaceSM + level * AppTokens.spaceLG,
-        end: AppTokens.spaceMD,
+        start: density.spacing(AppTokens.spaceSM) + level * _indentOf(density),
+        end: density.panelPadding,
       ),
       title: Row(
         children: [
