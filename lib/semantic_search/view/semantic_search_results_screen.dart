@@ -2,6 +2,7 @@ import 'package:otzaria/core/windowing/app_window_keys.dart';
 
 import 'dart:async';
 
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_fonts.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -847,7 +848,7 @@ class _SemanticSearchResultsScreenState
                 child: SuperListView.builder(
                   controller: _scrollController,
                   listController: _listController,
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(AppDensity.of(context).panelPadding),
                   itemCount: itemCount,
                   itemBuilder: (context, index) {
                     if (index == state.items.length) {
