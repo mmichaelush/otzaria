@@ -553,9 +553,6 @@
         {"scope":"_FindRefDialogState._buildIdleState","fp":"06da8626","n":1},
         {"scope":"_FindRefDialogState._buildIdleState","fp":"12694dc9","n":1}
       ],
-      "lib/library/view/category_preview_panel.dart": [
-        {"scope":"CategoryPreviewPanel.build","fp":"57925901","n":1}
-      ],
       "lib/library/view/grid_items.dart": [
         {"scope":"BookGridItem.build","fp":"306405ea","n":1},
         {"scope":"BookGridItem.build","fp":"ab929327","n":1},

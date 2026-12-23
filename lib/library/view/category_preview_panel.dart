@@ -6,10 +6,15 @@ import 'package:otzaria/library/models/library.dart';
 import 'package:otzaria/library/models/shelf_order.dart';
 import 'package:otzaria/library/view/grid_items.dart';
 import 'package:otzaria/models/books.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 import 'package:otzaria/utils/ui/book_format_icon.dart';
 import 'package:otzaria/widgets/lists/nav_tree_tile.dart';
 import 'package:otzaria/widgets/widgets_exports.dart';
+
+/// תג התיקייה שבכותרת: 44, ובמצומצם 32.
+const double _kFolderBadgeSize = 44;
+const double _kFolderBadgeSizeCompact = 32;
 
 /// תצוגה מקדימה של תיקייה בספרייה: שם, נתיב, תיאור (אם קיים), מונים ורשימת
 /// התוכן. לחיצה על תת-תיקייה נכנסת אליה.
@@ -39,6 +44,7 @@ class CategoryPreviewPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final density = AppDensity.of(context);
     final description = categoryInfoText(category);
     final counts = categoryContentCountsText(
       subCategories: content.subCategories.length,
@@ -53,11 +59,11 @@ class CategoryPreviewPanel extends StatelessWidget {
     return GestureDetector(
       onDoubleTap: onOpen,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           24 - kNavTreeSideInset,
-          20,
+          density.isCompact ? AppTokens.spaceSM : 20,
           24 - kNavTreeSideInset,
-          12,
+          density.spacing(AppTokens.spaceSMD),
         ),
         // הכותרת והרשימה גוללות יחד: בהגדלת טקסט ובשם ארוך הכותרת לבדה גבוהה
         // מהחלון, וברשימה נפרדת התוכן שמתחתיה לא היה נגיש.
@@ -69,10 +75,10 @@ class CategoryPreviewPanel extends StatelessWidget {
                 children: [
                   Padding(
                     padding: headerInset,
-                    child: _header(theme, cs),
+                    child: _header(theme, cs, density),
                   ),
                   if (description != null) ...[
-                    const SizedBox(height: 16),
+                    SizedBox(height: density.spacing(AppTokens.spaceMD)),
                     Padding(
                       padding: headerInset,
                       child: Text(
@@ -82,7 +88,7 @@ class CategoryPreviewPanel extends StatelessWidget {
                     ),
                   ],
                   if (counts != null) ...[
-                    const SizedBox(height: 16),
+                    SizedBox(height: density.spacing(AppTokens.spaceMD)),
                     Padding(
                       padding: headerInset,
                       child: Text(
@@ -94,7 +100,7 @@ class CategoryPreviewPanel extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  SizedBox(height: density.titleContentGap),
                 ],
               ),
             ),
@@ -138,7 +144,10 @@ class CategoryPreviewPanel extends StatelessWidget {
     );
   }
 
-  Widget _header(ThemeData theme, ColorScheme cs) {
+  Widget _header(ThemeData theme, ColorScheme cs, AppDensity density) {
+    final badgeSize = density.isCompact
+        ? _kFolderBadgeSizeCompact
+        : _kFolderBadgeSize;
     return LayoutBuilder(
       builder: (context, constraints) {
         final stackAction =
@@ -156,8 +165,8 @@ class CategoryPreviewPanel extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: badgeSize,
+                  height: badgeSize,
                   decoration: BoxDecoration(
                     color: cs.secondaryContainer,
                     borderRadius: AppTokens.borderRadiusAll,
@@ -196,7 +205,7 @@ class CategoryPreviewPanel extends StatelessWidget {
               ],
             ),
             if (action != null && stackAction) ...[
-              const SizedBox(height: 12),
+              SizedBox(height: density.spacing(AppTokens.spaceSMD)),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: action,
