@@ -428,17 +428,22 @@ class _CalendarTimesPanelState extends State<CalendarTimesPanel> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final omerInfo = _buildOmerInfo(widget.state.selectedGregorianDate);
+    final density = AppDensity.of(context);
+    // בין הפקדים, הכרטיסים והזמנים שבחלונית.
+    final partGap = EdgeInsets.only(bottom: density.titleContentGap);
     // פס הגלילה בימין, כמו בשאר האפליקציה — גם כשהחלונית משמאל לתוכן.
     // החלונית הרחבה מרופדת 16px, ולכן הפס לא נופל על ידית הגרירה.
     return ScrollConfiguration(
       behavior: const EdgeScrollbarBehavior.right(),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.symmetric(
+          vertical: density.spacing(AppTokens.spaceSM),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: partGap,
               // בחירת העיר נמתחת לכל רוחב השורה, עד מקש הזמנים הנוספים
               child: Row(
                 children: [
@@ -464,7 +469,7 @@ class _CalendarTimesPanelState extends State<CalendarTimesPanel> {
             ),
             if (omerInfo != null)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: partGap,
                 child: SizedBox(
                   width: double.infinity,
                   child: _buildOmerButton(context, omerInfo),
@@ -478,13 +483,13 @@ class _CalendarTimesPanelState extends State<CalendarTimesPanel> {
                 );
                 if (moladInfo == null) return const SizedBox.shrink();
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: partGap,
                   child: _MoladCard(info: moladInfo),
                 );
               },
             ),
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: partGap,
               child: Column(
                 children: [
                   Row(
@@ -529,7 +534,7 @@ class _CalendarTimesPanelState extends State<CalendarTimesPanel> {
             ),
             _buildTimesGrid(context),
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: EdgeInsets.only(top: density.titleContentGap),
               child: _buildDafYomiButtons(context),
             ),
           ],
@@ -540,12 +545,12 @@ class _CalendarTimesPanelState extends State<CalendarTimesPanel> {
 
   Widget _buildTimesGrid(BuildContext context) {
     final filteredTimesList = _buildCalendarTimeEntries(widget.state);
+    final spacing = AppDensity.of(context).listItemGap;
     return LayoutBuilder(
       builder: (context, constraints) {
         const singleColumnBelow = 290.0;
         final isSingleColumn = constraints.maxWidth < singleColumnBelow;
         final columnCount = isSingleColumn ? 1 : 2;
-        const spacing = AppTokens.spaceSM;
         final arrangedTimesList = _arrangeEntriesForGrid(
           filteredTimesList,
           columnCount,
@@ -581,7 +586,7 @@ class _CalendarTimesPanelState extends State<CalendarTimesPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) const SizedBox(height: spacing),
+              if (i > 0) SizedBox(height: spacing),
               Builder(
                 builder: (context) {
                   final row = rows[i];
@@ -597,7 +602,7 @@ class _CalendarTimesPanelState extends State<CalendarTimesPanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: card(row.first, layout)),
-                      const SizedBox(width: spacing),
+                      SizedBox(width: spacing),
                       Expanded(
                         child: row.length == 2
                             ? card(row.last, layout)
@@ -910,6 +915,7 @@ class _ZmanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final density = AppDensity.of(context);
     final special = timeData.isHolidaySpecial;
     final colors = _ZmanCardColors(
       background: special
@@ -951,7 +957,8 @@ class _ZmanCard extends StatelessWidget {
                 children: [
                   for (var r = 0; r < segments.length; r += columns) ...[
                     // מרווח ברור בין שורות, כדי שהשעה לא תיצמד לכותרת שמתחתיה
-                    if (r > 0) const SizedBox(height: AppTokens.spaceMD),
+                    if (r > 0)
+                      SizedBox(height: density.spacing(AppTokens.spaceMD)),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1017,7 +1024,7 @@ class _ZmanCard extends StatelessWidget {
       surfaceTintColor: Colors.transparent,
       shape: AppCard.shape(scheme),
       clipBehavior: Clip.antiAlias,
-      child: Padding(padding: AppTokens.cardPadding, child: body),
+      child: Padding(padding: density.cardPadding, child: body),
     );
   }
 
@@ -1285,9 +1292,11 @@ class _MoladCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // 10 ברגיל, מידה של הכרטיס הזה בלבד.
+    final gap = AppDensity.of(context).isCompact ? AppTokens.spaceSM : 10.0;
 
     return AppCard(
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(gap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1303,7 +1312,7 @@ class _MoladCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: gap),
           // קטע 1: המולד הממוצע (הנוסח שמכריזים).
           Text(
             'מולד כפי שנהוג להכריז',
@@ -1321,7 +1330,7 @@ class _MoladCard extends StatelessWidget {
               height: 1.4,
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: gap),
           // קטע 2: המולד הנראה (אסטרונומי, זמן מקומי בעיר).
           Text(
             'מולד הנראה — ${info.cityName}',

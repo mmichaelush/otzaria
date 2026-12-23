@@ -614,9 +614,11 @@ class CalendarWidgetState extends State<CalendarWidget> {
               Expanded(
                 flex: 2,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 8,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppTokens.spaceSM,
+                    vertical: AppDensity.of(
+                      context,
+                    ).spacing(AppTokens.spaceSM),
                   ),
                   child: _buildSidePanel(context, state),
                 ),

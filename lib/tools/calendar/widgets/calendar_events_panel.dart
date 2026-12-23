@@ -87,14 +87,13 @@ class _CalendarEventsPanelState extends State<CalendarEventsPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final density = AppDensity.of(context);
     return SingleChildScrollView(
       // החלונית מרופדת ב-start (ימין, התוכן תמיד RTL) רק 4px בשביל פס הגלילה
       // של חלונית הזמנים; כאן משלימים את המרווח בצד הזה.
-      padding: const EdgeInsetsDirectional.only(
-        top: AppTokens.spaceSM,
-        bottom: AppTokens.spaceSM,
-        start: AppTokens.spaceSMD,
-        end: AppTokens.spaceSMD,
+      padding: EdgeInsetsDirectional.symmetric(
+        vertical: density.spacing(AppTokens.spaceSM),
+        horizontal: density.spacing(AppTokens.spaceSMD),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,7 +125,7 @@ class _CalendarEventsPanelState extends State<CalendarEventsPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: density.titleContentGap),
           // שורה אחת כשהכול נכנס; אחרת הבורר יורד לשורה משלו, ממורכז.
           _CreateAndSelectorBar(
             textDirection: Directionality.of(context),
@@ -187,7 +186,7 @@ class _CalendarEventsPanelState extends State<CalendarEventsPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: density.titleContentGap),
           _buildEventsList(context),
         ],
       ),
@@ -211,11 +210,13 @@ class _CalendarEventsPanelState extends State<CalendarEventsPanel> {
     }
 
     final scheme = Theme.of(context).colorScheme;
+    final density = AppDensity.of(context);
+    final partGap = SizedBox(height: density.spacing(AppTokens.spaceSM));
     return Column(
       children: [
         for (final (:event, :date) in events)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppTokens.listItemGap),
+            padding: EdgeInsets.only(bottom: density.listItemGap),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
@@ -344,7 +345,7 @@ class _CalendarEventsPanelState extends State<CalendarEventsPanel> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: AppTokens.spaceSM),
+                    partGap,
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -356,7 +357,7 @@ class _CalendarEventsPanelState extends State<CalendarEventsPanel> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    partGap,
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -382,7 +383,7 @@ class _CalendarEventsPanelState extends State<CalendarEventsPanel> {
                 );
 
                 return AppCard(
-                  padding: AppTokens.cardPadding,
+                  padding: density.cardPadding,
                   onTap: () => cubit.jumpToDate(
                     showsOccurrence
                         ? date

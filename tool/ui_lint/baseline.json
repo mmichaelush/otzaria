@@ -683,10 +683,6 @@
       "lib/tools/calendar/widgets/calendar_main_panel.dart": [
         {"scope":"CalendarMainPanel._buildDayNamesRow","fp":"66ff54ff","n":1}
       ],
-      "lib/tools/calendar/widgets/calendar_times_panel.dart": [
-        {"scope":"_MoladCard.build","fp":"3bee9d82","n":1},
-        {"scope":"_MoladCard.build","fp":"7a5f6425","n":2}
-      ],
       "lib/tools/calendar/widgets/calendar_top_bar.dart": [
         {"scope":"_CalendarTopBarState._buildGoogleSyncStatus","fp":"920fa78d","n":1},
         {"scope":"_CalendarTopBarState._buildGoogleSyncStatus","fp":"d1a84c0b","n":1},
