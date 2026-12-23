@@ -467,7 +467,10 @@ class _TantivyFullTextSearchState extends State<TantivyFullTextSearch>
     const bannerTitle = 'החיפוש הוגבל לקטגוריות מסוימות';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+      padding: EdgeInsets.symmetric(
+        horizontal: 12.0,
+        vertical: AppDensity.of(context).isCompact ? AppTokens.space2XS : 6.0,
+      ),
       color: cs.primaryContainer.withValues(alpha: 0.4),
       child: Row(
         children: [

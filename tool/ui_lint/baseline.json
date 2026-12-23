@@ -623,7 +623,6 @@
       ],
       "lib/search/view/tantivy_full_text_search.dart": [
         {"scope":"_TantivyFullTextSearchState._buildExternalCountLine","fp":"d1a84c0b","n":1},
-        {"scope":"_TantivyFullTextSearchState._buildFacetFilterBanner","fp":"984610d2","n":1},
         {"scope":"_TantivyFullTextSearchState._buildFacetFilterBanner","fp":"ab929327","n":1},
         {"scope":"_TantivyFullTextSearchState._buildFacetFilterBanner","fp":"d1a84c0b","n":1}
       ],

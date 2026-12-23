@@ -1133,13 +1133,11 @@ class _SemanticResultsBanner extends StatelessWidget {
   final AppInfoBannerTone tone;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      AppTokens.spaceSM,
-      AppTokens.spaceSM,
-      AppTokens.spaceSM,
-      0,
-    ),
-    child: AppInfoBanner(tone: tone, message: message),
-  );
+  Widget build(BuildContext context) {
+    final gap = AppDensity.of(context).spacing(AppTokens.spaceSM);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(gap, gap, gap, 0),
+      child: AppInfoBanner(tone: tone, message: message),
+    );
+  }
 }
