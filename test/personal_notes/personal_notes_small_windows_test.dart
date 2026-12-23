@@ -14,6 +14,7 @@ import 'package:otzaria/personal_notes/models/personal_note.dart';
 import 'package:otzaria/personal_notes/repository/personal_notes_repository.dart';
 import 'package:otzaria/personal_notes/search/personal_notes_search.dart';
 import 'package:otzaria/personal_notes/view/personal_notes_screen.dart';
+import 'package:otzaria/personal_notes/widgets/personal_note_content_view.dart';
 import 'package:otzaria/settings/engine/app_settings_store.dart';
 import 'package:otzaria/settings/engine/settings_bloc.dart';
 import 'package:otzaria/settings/engine/settings_repository.dart';
@@ -396,6 +397,33 @@ void main() {
           );
         }
       }
+    }
+
+    for (final scale in const [1.0, 1.3]) {
+      _test('במצומצם התוכן נחתך בשורות שלמות, טקסט $scale', (tester) async {
+        await _pump(
+          tester,
+          ResponsiveViewport(1366, 500, compact: true, textScale: scale),
+        );
+        final content = find
+            .descendant(
+              of: _cards.first,
+              matching: find.byType(PersonalNoteContentView),
+            )
+            .first;
+        final clip = tester.getSize(
+          find.ancestor(of: content, matching: find.byType(ClipRect)).first,
+        );
+        final line = 12 * scale * 1.45;
+        expect(clip.height, greaterThanOrEqualTo(line));
+        expect(
+          clip.height / line,
+          moreOrLessEquals(
+            (clip.height / line).roundToDouble(),
+            epsilon: 0.01,
+          ),
+        );
+      });
     }
 
     _test('גובה הכרטיס הרגיל במגע לא השתנה', (tester) async {

@@ -91,6 +91,9 @@ const double _noteCardHeightCompact = 140;
 const double _noteCardHeightTouchRegular = 188;
 const double _noteCardHeightTouchCompact = 172;
 
+/// גובה השורה (יחס לגופן) של תוכן ההערה בכרטיס.
+const double _noteContentLineHeight = 1.45;
+
 class _PersonalNotesManagerScreenState
     extends State<PersonalNotesManagerScreen> {
   late final PersonalNotesRepository _repository;
@@ -1588,6 +1591,11 @@ class _PersonalNotesManagerScreenState
             includeBookTitle: false,
           );
 
+    final contentStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: cs.onSurfaceVariant,
+      height: _noteContentLineHeight,
+    );
+
     return AppCard(
       onTap: isMissing
           ? () => _repositionMissing(note)
@@ -1629,23 +1637,19 @@ class _PersonalNotesManagerScreenState
                 const SizedBox(height: 8),
                 // מקצרים את התוכן (maxPreviewChars) והכרטיס חותך אותו בגובהו; גובה בלתי מוגבל מונע overflow של התצוגה בתוך החיתוך.
                 Expanded(
-                  child: ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.topCenter,
-                      minHeight: 0,
-                      maxHeight: double.infinity,
-                      child: IgnorePointer(
-                        child: PersonalNoteContentView(
-                          note: note,
-                          maxPreviewChars: 280,
-                          previewText: snippet,
-                          interactive: false,
-                          textStyle: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: cs.onSurfaceVariant,
-                                height: 1.45,
-                              ),
-                        ),
+                  child: _WholeLinesClip(
+                    lineHeight:
+                        MediaQuery.textScalerOf(context).scale(
+                          contentStyle?.fontSize ?? AppTokens.fontSM,
+                        ) *
+                        _noteContentLineHeight,
+                    child: IgnorePointer(
+                      child: PersonalNoteContentView(
+                        note: note,
+                        maxPreviewChars: 280,
+                        previewText: snippet,
+                        interactive: false,
+                        textStyle: contentStyle,
                       ),
                     ),
                   ),
@@ -2078,4 +2082,38 @@ class _NotesGroup {
     required this.bookId,
     required this.notes,
   });
+}
+
+/// חותך את תוכן ההערה בגובה הפנוי בכרטיס. במצומצם החיתוך הוא בשורות שלמות,
+/// כדי שראשי האותיות של השורה הבאה לא יבצבצו.
+class _WholeLinesClip extends StatelessWidget {
+  const _WholeLinesClip({required this.lineHeight, required this.child});
+
+  final double lineHeight;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCompact = AppDensity.of(context).isCompact;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.maxHeight;
+        final lines = (available / lineHeight).floor();
+        return Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            height: isCompact && lines > 0 ? lines * lineHeight : available,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
