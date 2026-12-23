@@ -246,7 +246,8 @@ void main() {
       );
       expect(compact['category'], 40); // 4 + חץ 32 + 4
       expect(compact['book'], 30); // 4 + קופסה 22 + 4
-      expect(compact['heading'], 30);
+      // שורת תוכן עניינים נעצרת ביעד הלחיצה (#7855).
+      expect(compact['heading'], 40);
       expect(compact['content'], compact['contentText']! + 8);
       expect(compact['header'], compact['headerText']! + 8);
       expect(compact['iconBox'], 22);
@@ -255,7 +256,9 @@ void main() {
       expect(compact['chevron'], regular['chevron']);
     });
 
-    testWidgets('מגע: מצומצם לא יורד מתחת ל-40, והחץ נשאר', (tester) async {
+    testWidgets('מגע: מצומצם לא יורד מתחת לשורה הרגילה הנמוכה, והחץ נשאר', (
+      tester,
+    ) async {
       final regular = await measure(
         tester,
         compact: false,
@@ -271,9 +274,9 @@ void main() {
         platform: TargetPlatform.android,
       );
       expect(compact['category'], 48);
-      expect(compact['book'], 40);
-      expect(compact['heading'], 40);
-      expect(compact['content'], greaterThanOrEqualTo(40));
+      expect(compact['book'], 42);
+      expect(compact['heading'], 42);
+      expect(compact['content'], greaterThanOrEqualTo(42));
       expect(compact['chevron'], regular['chevron']);
     });
   });

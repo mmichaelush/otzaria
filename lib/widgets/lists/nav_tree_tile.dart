@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:otzaria_icons/otzaria_icons.dart';
 import 'package:flutter/material.dart';
@@ -47,28 +49,34 @@ EdgeInsets navTreeListPadding(BuildContext context) =>
     ? const EdgeInsets.symmetric(vertical: AppTokens.spaceXS)
     : kNavTreeListPadding;
 
-/// גובה מזערי של שורת עץ במצומצם במגע: הריפוד המצומצם לא מוריד שורה מתחת
-/// לשטח לחיצה של דסקטופ (40), כדי שאצבע עדיין תפגע בה (§2.5.6).
-const double _compactTouchRowMinHeight = 40;
+/// הגובה המזערי של שורת עץ במצומצם: יעד הלחיצה של הפלטפורמה (40 בדסקטופ, 48
+/// במגע), ולא גבוה מהשורה הרגילה הנמוכה ביותר (42), כדי ששורה לא תגדל (#7855).
+double _compactRowMinHeight(BuildContext context) => math.min(
+  AppDensity.minTapTarget(context),
+  2 * AppTokens.spaceSM + NavTreeTile.iconBoxSize,
+);
 
 /// הריפוד האנכי של שורת עץ ([AppDensity.treeRowVerticalPadding]) והגובה
-/// המזערי של תוכנה, כך שהשורה כולה לא תרד מתחת ל-[_compactTouchRowMinHeight]
-/// במצומצם במגע.
+/// המזערי של תוכנה. במצומצם השורה כולה לא יורדת מתחת ל-[_compactRowMinHeight]
+/// במגע, ובדסקטופ רק כש-[keepsTapTarget] (שורות תוכן העניינים).
 ({double padding, double minContentHeight}) _navTreeRowMetrics(
   BuildContext context, {
   required double minContentHeight,
+  bool keepsTapTarget = false,
 }) {
   final density = AppDensity.of(context);
   final padding = density.treeRowVerticalPadding;
   final touch =
       Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded;
-  if (!density.isCompact || !touch) {
+  if (!density.isCompact || !(touch || keepsTapTarget)) {
     return (padding: padding, minContentHeight: minContentHeight);
   }
-  final floor = _compactTouchRowMinHeight - 2 * padding;
   return (
     padding: padding,
-    minContentHeight: minContentHeight > floor ? minContentHeight : floor,
+    minContentHeight: math.max(
+      minContentHeight,
+      _compactRowMinHeight(context) - 2 * padding,
+    ),
   );
 }
 
@@ -123,6 +131,10 @@ class NavTreeTile extends StatelessWidget {
 
   final FontWeight fontWeight;
 
+  /// במצומצם השורה לא יורדת מתחת ליעד הלחיצה גם בדסקטופ: שורות הכותרת של
+  /// תוכן העניינים ([NavTreeTile.heading], #7855).
+  final bool keepsTapTarget;
+
   const NavTreeTile({
     super.key,
     required this.title,
@@ -144,6 +156,7 @@ class NavTreeTile extends StatelessWidget {
     this.extraIndent = 0,
     this.indentPerLevel = 12,
     this.fontWeight = FontWeight.w600,
+    this.keepsTapTarget = false,
   });
 
   /// שורת קטגוריה (תיקייה).
@@ -253,6 +266,7 @@ class NavTreeTile extends StatelessWidget {
       fontWeight: level == 0
           ? FontWeight.w700
           : (level == 1 ? FontWeight.w600 : FontWeight.w500),
+      keepsTapTarget: true,
     );
   }
 
@@ -307,6 +321,7 @@ class NavTreeTile extends StatelessWidget {
     final metrics = _navTreeRowMetrics(
       context,
       minContentHeight: iconBoxSizeOf(context),
+      keepsTapTarget: keepsTapTarget,
     );
 
     return Semantics(
