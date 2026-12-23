@@ -1100,7 +1100,7 @@ class _PersonalNotesManagerScreenState
 
         return NavTreeFocusGroup(
           child: ListView.builder(
-            padding: kNavTreeListPadding,
+            padding: navTreeListPadding(context),
             itemCount: rows.length,
             itemBuilder: (context, index) => _buildNotesNavRow(rows[index]),
           ),
@@ -1340,6 +1340,9 @@ class _PersonalNotesManagerScreenState
         const minCardWidth = 280.0;
         const maxCardsPerRow = 3;
         const spacing = 12.0;
+        final density = AppDensity.of(context);
+        // השוליים הרגילים בשתי הצפיפויות: מעבר ביניהן לא משנה את מספר הטורים,
+        // והמקום ברשימה נשמר.
         final availableWidth = constraints.maxWidth - 32;
         int crossAxisCount =
             ((availableWidth + spacing) / (minCardWidth + spacing)).floor();
@@ -1357,7 +1360,7 @@ class _PersonalNotesManagerScreenState
 
         return ListView.builder(
           controller: _contentScrollController,
-          padding: const EdgeInsets.all(16.0),
+          padding: EdgeInsets.all(density.panelPadding),
           itemCount: rows.length + ((_page?.hasMore ?? false) ? 1 : 0),
           itemBuilder: (context, index) {
             if (index == rows.length) {
@@ -1376,7 +1379,13 @@ class _PersonalNotesManagerScreenState
             final (:group, :start) = rows[index];
             if (start == null) {
               return Padding(
-                padding: const EdgeInsets.only(top: 16, bottom: 16),
+                // 16/16, ובמצומצם 8/4.
+                padding: EdgeInsets.only(
+                  top: density.spacing(AppTokens.spaceMD),
+                  bottom: density.isCompact
+                      ? AppTokens.spaceXS
+                      : AppTokens.spaceMD,
+                ),
                 child: Row(
                   children: [
                     Icon(

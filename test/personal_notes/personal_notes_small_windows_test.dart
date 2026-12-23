@@ -283,4 +283,24 @@ void main() {
         ..expectClean();
     });
   });
+
+  group('כרטיסי ההערות', () {
+    _test('עץ הניווט השמור מתעדכן בהחלפת צפיפות', (tester) async {
+      final run = await _pump(tester, const ResponsiveViewport(1366, 700));
+      EdgeInsetsGeometry? padding() => tester
+          .widget<ListView>(
+            find.descendant(
+              of: find.byType(NavTreeFocusGroup),
+              matching: find.byType(ListView),
+            ),
+          )
+          .padding;
+      expect(padding(), kNavTreeListPadding);
+      await _change(tester, const ResponsiveViewport(1366, 700, compact: true));
+      expect(padding(), const EdgeInsets.symmetric(vertical: 4));
+      run
+        ..release()
+        ..expectClean();
+    });
+  });
 }
