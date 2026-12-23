@@ -267,7 +267,25 @@ class _BookmarkViewState extends State<BookmarkView> {
     UiSnack.show(NotesMessages.groupBookmarkDeleted);
   }
 
-  Widget _buildGroupsSection(BuildContext context, List<BookmarkGroup> groups) {
+  /// תקרת הגובה של רשימת הסימניות המרוכזות.
+  static const double _groupsMaxHeight = 180;
+
+  /// מה שהכותרת, שדה החיפוש ו"מחק הכל" תופסים מהגוף לצד שתי הרשימות.
+  static const double _bodyControlsHeight = 155;
+
+  /// בגוף נמוך שתי הרשימות מתחלקות שווה בשווה במה שנשאר, אבל שורה אחת של
+  /// סימניה מרוכזת נראית תמיד. מגוף של 515 (חלון בגובה 720) התקרה מלאה.
+  static double _groupsHeightLimit(double bodyHeight) =>
+      ((bodyHeight - _bodyControlsHeight) / 2).clamp(
+        kMinInteractiveDimension + 2 * AppTokens.spaceSM,
+        _groupsMaxHeight,
+      );
+
+  Widget _buildGroupsSection(
+    BuildContext context,
+    List<BookmarkGroup> groups,
+    BoxConstraints body,
+  ) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final density = AppDensity.of(context);
@@ -285,7 +303,9 @@ class _BookmarkViewState extends State<BookmarkView> {
           ),
         ),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 180),
+          constraints: BoxConstraints(
+            maxHeight: _groupsHeightLimit(body.maxHeight),
+          ),
           // כרטיס בהיר, כמו קבוצות הסימניות שמתחת (q12, DD-11).
           child: Material(
             color: AppSurfaces.card(context),
@@ -571,32 +591,37 @@ class _BookmarkViewState extends State<BookmarkView> {
         // החיפוש — ולכן כפתור השמירה המרוכזת שבה לא נראה. מציגים אותו במרכז.
         if (bookFilter == null &&
             !state.bookmarks.any((b) => scope.isVisible(b.workspaceId))) {
-          return Column(
-            children: [
-              if (groups.isNotEmpty) _buildGroupsSection(context, groups),
-              Expanded(
-                child: OtzariaEmptyState(
-                  icon: FluentIcons.bookmark_24_regular,
-                  title: groups.isEmpty
-                      ? 'אין סימניות'
-                      : context.settingsText('אין סימניות לספר בודד'),
-                  action: ActionButton.neutral(
-                    text: 'שמור סימניה לכל הספרים הפתוחים',
-                    icon: FluentIcons.bookmark_multiple_24_regular,
-                    onPressed: () => showSaveGroupBookmarkDialog(context),
+          return LayoutBuilder(
+            builder: (context, body) => Column(
+              children: [
+                if (groups.isNotEmpty)
+                  _buildGroupsSection(context, groups, body),
+                Expanded(
+                  child: OtzariaEmptyState(
+                    icon: FluentIcons.bookmark_24_regular,
+                    title: groups.isEmpty
+                        ? 'אין סימניות'
+                        : context.settingsText('אין סימניות לספר בודד'),
+                    action: ActionButton.neutral(
+                      text: 'שמור סימניה לכל הספרים הפתוחים',
+                      icon: FluentIcons.bookmark_multiple_24_regular,
+                      onPressed: () => showSaveGroupBookmarkDialog(context),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         }
 
         if (bookFilter != null || groups.isEmpty) return listView;
-        return Column(
-          children: [
-            _buildGroupsSection(context, groups),
-            Expanded(child: listView),
-          ],
+        return LayoutBuilder(
+          builder: (context, body) => Column(
+            children: [
+              _buildGroupsSection(context, groups, body),
+              Expanded(child: listView),
+            ],
+          ),
         );
       },
     );
