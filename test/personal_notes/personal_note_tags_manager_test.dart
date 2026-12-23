@@ -178,7 +178,7 @@ List<String> _visible(WidgetTester tester) => tester
     .toList();
 
 Future<void> _selectTag(WidgetTester tester, String tag) async {
-  if (find.byTooltip('סנן לפי תגית').evaluate().isNotEmpty) {
+  if (find.byTooltip('סנן לפי תגית').hitTestable().evaluate().isNotEmpty) {
     await tester.tap(find.byTooltip('סנן לפי תגית'));
   } else {
     await tester.tap(find.byTooltip('עוד פעולות'));

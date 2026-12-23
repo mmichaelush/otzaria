@@ -209,7 +209,7 @@ void main() {
 
   testWidgets('נייד: הערה כללית חדשה זמינה בתפריט עוד פעולות', (tester) async {
     await pumpScreen(tester, size: const Size(360, 800));
-    expect(find.byTooltip('הערה כללית חדשה'), findsNothing);
+    expect(find.byTooltip('הערה כללית חדשה').hitTestable(), findsNothing);
     await tester.tap(find.byTooltip('עוד פעולות'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('הערה כללית חדשה'));

@@ -370,8 +370,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     // בטלפון הרענון ופעולות הקבצים בתפריט "עוד", ושדה החיפוש נשאר רחב.
-    expect(find.byTooltip('ייבוא הערות'), findsNothing);
-    expect(find.byTooltip('עוד פעולות'), findsOneWidget);
+    expect(find.byTooltip('ייבוא הערות').hitTestable(), findsNothing);
+    expect(find.byTooltip('עוד פעולות').hitTestable(), findsOneWidget);
     expect(
       tester.getSize(find.byType(OtzariaSearchField)).width,
       greaterThan(120),

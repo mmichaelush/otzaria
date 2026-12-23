@@ -77,6 +77,9 @@ class PersonalNotesManagerScreen extends StatefulWidget {
       _PersonalNotesManagerScreenState();
 }
 
+/// הרוחב שנשמר לשדה החיפוש בסרגל. כשהוא לא נשאר, פעולות עוברות ל"עוד ⋮".
+const double _minSearchFieldWidth = 180;
+
 /// גובה שורת כרטיסי ההערות במחשב.
 const double _noteCardHeight = 170;
 
@@ -114,7 +117,7 @@ class _PersonalNotesManagerScreenState
   final FocusNode _searchFocusNode = FocusNode();
   final FocusNode _windowFocusNode = FocusNode(skipTraversal: true);
   final ScrollController _contentScrollController = ScrollController();
-  final GlobalKey _moreMenuKey = GlobalKey();
+  final GlobalKey _sortButtonKey = GlobalKey();
   String _searchQuery = '';
   double _navigationWidth = 250.0;
   // טווח תאריכים לסינון לפי תאריך עדכון ההערה. null = ללא סינון תאריכים.
@@ -489,17 +492,9 @@ class _PersonalNotesManagerScreenState
     return Builder(
       builder: (context) {
         final isCompact = AppDensity.of(context).isCompact;
-        // בחלון צר סינון תגיות ופעולות הקבצים עוברים ל"עוד",
-        // כדי ששדה החיפוש יישאר רחב גם עם כפתורי המגע.
-        final narrow = WindowClass.of(context).isCompact;
         final tagEntries = _tagFilterEntries();
         final fileActions =
             <({String tooltip, IconData icon, VoidCallback? onPressed})>[
-              (
-                tooltip: 'הערה כללית חדשה',
-                icon: FluentIcons.note_add_24_regular,
-                onPressed: _addGeneralNote,
-              ),
               (
                 tooltip: 'רענן',
                 icon: FluentIcons.arrow_clockwise_24_regular,
@@ -526,7 +521,35 @@ class _PersonalNotesManagerScreenState
                 onPressed: _importNotes,
               ),
             ];
+        // כשאין מקום לשדה ברוחב המזערי הפעולות עוברות ל"עוד ⋮": ייבוא וייצוא
+        // תחילה, אחריהם סינון התגיות, ההערה החדשה והתאריך. המיון נשאר תמיד.
+        AppTopBarItem action(
+          ({String tooltip, IconData icon, VoidCallback? onPressed}) action, {
+          required AppTopBarPriority priority,
+        }) => AppTopBarItem(
+          priority: priority,
+          menuAction: AppTopBarMenuAction(
+            label: action.tooltip,
+            icon: action.icon,
+            onPressed: action.onPressed,
+          ),
+          widget: BarButton.icon(
+            compact: isCompact,
+            tooltip: action.tooltip,
+            icon: action.icon,
+            onPressed: action.onPressed,
+          ),
+        );
         return AppTopBar(
+          minCenterWidth: _minSearchFieldWidth,
+          // מיון, תאריך ו"עוד ⋮" נשארים בסרגל גם כשהשדה צר מהמזערי.
+          minTrailingWidth:
+              3 *
+                  BarButton.toolbarWidth(
+                    isCompact,
+                    touch: BarButton.isTouch(context),
+                  ) +
+              2 * AppTopBar.itemSpacing(isCompact),
           leadingItems: [
             AppTopBarItem(
               widget: NavPanelToggleButton(
@@ -555,9 +578,18 @@ class _PersonalNotesManagerScreenState
             ),
           ),
           trailingItems: [
-            if (!narrow) AppTopBarItem(widget: _buildTagFilter(tagEntries)),
+            AppTopBarItem(
+              priority: AppTopBarPriority.low,
+              menuAction: AppTopBarMenuAction(
+                label: context.settingsText('סנן לפי תגית'),
+                icon: FluentIcons.tag_24_regular,
+                onPressed: tagEntries.length > 1 ? _showTagFilter : null,
+              ),
+              widget: _buildTagFilter(tagEntries),
+            ),
             AppTopBarItem(
               widget: AppPopupMenuButton<PersonalNotesSortOrder>(
+                key: _sortButtonKey,
                 iconData: FluentIcons.arrow_sort_24_regular,
                 tooltip: 'מיון הערות',
                 highlighted: _sortOrder != PersonalNotesSortOrder.bookLocation,
@@ -576,9 +608,8 @@ class _PersonalNotesManagerScreenState
                 },
               ),
             ),
-            AppTopBarItem(
-              widget: BarButton.icon(
-                compact: isCompact,
+            action(
+              (
                 tooltip: _dateRange != null
                     ? 'סינון תאריך פעיל - לחץ לשינוי'
                     : 'סנן לפי תאריך',
@@ -587,41 +618,18 @@ class _PersonalNotesManagerScreenState
                     : OtzariaIcons.calendar_24_regular,
                 onPressed: _pickDateRange,
               ),
+              priority: AppTopBarPriority.normal,
             ),
-            if (narrow)
-              AppTopBarItem(
-                widget: AppPopupMenuButton<VoidCallback>(
-                  key: _moreMenuKey,
-                  iconData: FluentIcons.more_horizontal_24_regular,
-                  tooltip: context.settingsText('עוד פעולות'),
-                  entries: [
-                    AppMenuEntry(
-                      value: _showTagFilter,
-                      label: context.settingsText('סנן לפי תגית'),
-                      icon: FluentIcons.tag_24_regular,
-                      enabled: tagEntries.length > 1,
-                    ),
-                    for (final action in fileActions)
-                      AppMenuEntry(
-                        value: action.onPressed ?? () {},
-                        label: action.tooltip,
-                        icon: action.icon,
-                        enabled: action.onPressed != null,
-                      ),
-                  ],
-                  onSelected: (action) => action(),
-                ),
-              )
-            else
-              for (final action in fileActions)
-                AppTopBarItem(
-                  widget: BarButton.icon(
-                    compact: isCompact,
-                    tooltip: action.tooltip,
-                    icon: action.icon,
-                    onPressed: action.onPressed,
-                  ),
-                ),
+            action(
+              (
+                tooltip: 'הערה כללית חדשה',
+                icon: FluentIcons.note_add_24_regular,
+                onPressed: _addGeneralNote,
+              ),
+              priority: AppTopBarPriority.normal,
+            ),
+            for (final fileAction in fileActions)
+              action(fileAction, priority: AppTopBarPriority.low),
           ],
         );
       },
@@ -651,8 +659,10 @@ class _PersonalNotesManagerScreenState
     ];
   }
 
+  /// בחירת תגית מתוך "עוד ⋮": כפתור התגיות מקופל, ולכן התפריט נפתח מתחת
+  /// לכפתור המיון שתמיד בסרגל.
   Future<void> _showTagFilter() async {
-    final anchor = _moreMenuKey.currentContext;
+    final anchor = _sortButtonKey.currentContext;
     if (anchor == null) return;
     final tag = await showAnchoredAppMenu<String>(
       context: context,
