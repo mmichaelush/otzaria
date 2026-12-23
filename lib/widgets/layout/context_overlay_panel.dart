@@ -62,8 +62,9 @@ class ContextOverlayPanel extends StatefulWidget {
   /// צבע רקע (ברירת מחדל: AppSurfaces.navPanelBackground)
   final Color? backgroundColor;
 
-  /// ריפוד פנימי אחיד לתוכן הפאנל
-  final EdgeInsetsGeometry contentPadding;
+  /// ריפוד פנימי אחיד לתוכן הפאנל. null = [AppDensity.panelPadding]: ‏16,
+  /// ובמצומצם 8. ריפוד מפורש נשאר כמו שהוא בשתי הצפיפויות.
+  final EdgeInsetsGeometry? contentPadding;
 
   /// האם לדחות את בניית התוכן לפריים שאחרי פתיחת הפאנל.
   ///
@@ -82,7 +83,8 @@ class ContextOverlayPanel extends StatefulWidget {
   /// רוחב מקסימלי לגרירה
   final double? maxWidth;
 
-  /// כותרת אופציונלית שתוצג בראש הפאנל (headlineMedium, מודגש)
+  /// כותרת אופציונלית שתוצג בראש הפאנל (headlineMedium, ובמצומצם titleLarge
+  /// כמו כותרת דיאלוג; מודגש)
   ///
   /// כשמוגדרת עם [scrollable]=false, `child` צריך להיות `Expanded(...)`.
   /// כשמוגדרת עם [scrollable]=true, `child` הוא ה-content ישירות.
@@ -103,7 +105,7 @@ class ContextOverlayPanel extends StatefulWidget {
     this.width = SidePaneSpecs.overlayPanelWidth,
     this.alignment = AlignmentDirectional.centerEnd,
     this.backgroundColor,
-    this.contentPadding = const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 16),
+    this.contentPadding,
     this.deferChildBuildOnOpen = false,
     this.preserveChildStateOnClose = false,
     this.minWidth = 200,
@@ -277,14 +279,20 @@ class _ContextOverlayPanelState extends State<ContextOverlayPanel> {
       // ui-lint: allow UIL-021 — הצד הפיזי כבר מחושב מהכיווניות ב־_isLeft (q10 Q17 A)
       Alignment.centerLeft;
 
+  EdgeInsetsGeometry _contentPadding(BuildContext context) =>
+      widget.contentPadding ??
+      EdgeInsets.all(AppDensity.of(context).panelPadding);
+
   /// כותרת הפאנל עם כפתור סגירה (X) בקצה
   Widget _buildTitleBar(BuildContext context, EdgeInsets horizontal) {
+    final density = AppDensity.of(context);
+    final textTheme = Theme.of(context).textTheme;
     return Padding(
       // ui-lint: allow UIL-021 — הצד הפיזי כבר מחושב מהכיווניות ב־_isLeft (q10 Q17 A)
       padding: EdgeInsets.only(
         left: horizontal.left,
         right: horizontal.right,
-        bottom: 8,
+        bottom: density.spacing(AppTokens.spaceSM),
       ),
       child: Stack(
         alignment: Alignment.center,
@@ -298,9 +306,11 @@ class _ContextOverlayPanelState extends State<ContextOverlayPanel> {
               child: Text(
                 widget.title!,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style:
+                    (density.isCompact
+                            ? textTheme.titleLarge
+                            : textTheme.headlineMedium)
+                        ?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -330,7 +340,9 @@ class _ContextOverlayPanelState extends State<ContextOverlayPanel> {
   /// בונה את אזור התוכן עם [PanelScrollableContent].
   /// ה-padding האנכי נשאר בחוץ; האופקי עובר לתוך ה-ScrollView.
   Widget _buildScrollableContent(BuildContext context) {
-    final resolved = widget.contentPadding.resolve(Directionality.of(context));
+    final resolved = _contentPadding(
+      context,
+    ).resolve(Directionality.of(context));
     final verticalPadding = EdgeInsets.only(
       top: resolved.top,
       bottom: resolved.bottom,
@@ -451,7 +463,7 @@ class _ContextOverlayPanelState extends State<ContextOverlayPanel> {
                                 ? _buildScrollableContent(context)
                                 : const SizedBox.shrink())
                           : Padding(
-                              padding: widget.contentPadding,
+                              padding: _contentPadding(context),
                               child: _shouldBuildChild
                                   ? (widget.title != null
                                         ? _buildChildWithTitle(
