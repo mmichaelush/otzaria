@@ -1,9 +1,11 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:otzaria/plugins/models/plugin_book_filter.dart';
 import 'package:otzaria/plugins/declarative/models/declarative_program.dart';
 import 'package:otzaria/plugins/models/plugin_toolbar_item.dart';
 import 'package:otzaria/plugins/models/plugin_ui_area.dart';
+import 'package:otzaria/plugins/services/plugin_toolbar_registry.dart';
 import 'package:otzaria/plugins/services/plugin_ui_area_access.dart';
 import 'package:otzaria/plugins/utils/plugin_toolbar_actions.dart';
 import 'package:otzaria/widgets/misc/app_popup_menu.dart';
@@ -353,14 +355,14 @@ void main() {
     const wordOnly = PluginToolbarItem(
       id: 'edit',
       title: 'Edit in Word',
-      bookTypes: ['docx', 'docm'],
+      bookFilter: PluginBookFilter(types: ['docx', 'docm']),
     );
     const everywhere = PluginToolbarItem(id: 'mark', title: 'Mark');
     const wordOverflow = PluginToolbarItem(
       id: 'export',
       title: 'Export',
       placement: 'overflow',
-      bookTypes: ['docx'],
+      bookFilter: PluginBookFilter(types: ['docx']),
     );
     const records = [
       ('word', wordOnly),
@@ -373,7 +375,7 @@ void main() {
       context: 'reader-text',
       compact: false,
       locationPayload: emptyLocation,
-      bookType: bookType,
+      book: PluginFilterBook(type: bookType),
     ).map((action) => action.tooltip).toList();
 
     List<String?> overflowFor(String? bookType) =>
@@ -382,7 +384,7 @@ void main() {
           context: 'reader-text',
           compact: false,
           locationPayload: emptyLocation,
-          bookType: bookType,
+          book: PluginFilterBook(type: bookType),
         ).map((entry) => entry.$2.tooltip).toList();
 
     // שתי חלוניות של אותו טאב מפוצל: כל אחת מחליטה לפי הספר שלה.
@@ -400,8 +402,7 @@ void main() {
     const officialText = PluginToolbarItem(
       id: 'official',
       title: 'Official text',
-      bookTypes: ['text'],
-      bookSources: ['library'],
+      bookFilter: PluginBookFilter(types: ['text'], sources: ['library']),
     );
     const anywhere = PluginToolbarItem(id: 'mark', title: 'Mark');
 
@@ -411,8 +412,7 @@ void main() {
           context: 'reader-text',
           compact: false,
           locationPayload: emptyLocation,
-          bookType: type,
-          bookSource: source,
+          book: PluginFilterBook(type: type, source: source),
         ).map((action) => action.tooltip).toList();
 
     expect(toolbarFor('text', 'library'), ['Official text', 'Mark']);
@@ -443,5 +443,51 @@ void main() {
     expect(actions.map((action) => action.canOverflow), [false, true]);
     expect(actions.first.tooltip, 'Mark');
     expect(actions.first.onPressed, isNotNull);
+  });
+
+  test('מסנני ספר ובחירת האזורים חלים יחד', () async {
+    final access = PluginUiAreaAccess.forTesting();
+    final registry = PluginToolbarRegistry.forTesting(areaAccess: access);
+    addTearDown(access.dispose);
+    addTearDown(registry.dispose);
+    registry.registerPayload('p', {
+      'id': 'mark',
+      'title': 'Mark',
+      'icon': 'bookmark_24_regular',
+      'bookCategories': ['/תלמוד'],
+    });
+
+    List<String?> toolbarFor(String category) => [
+      for (final action in buildPluginToolbarActions(
+        records: registry.getAll(),
+        context: 'reader-text',
+        compact: false,
+        locationPayload: emptyLocation,
+        book: PluginFilterBook(
+          type: 'text',
+          source: 'library',
+          uid: () => 'x',
+          categoryPath: () => category,
+        ),
+        areaAccess: access,
+      ))
+        action.tooltip,
+    ];
+    Future<void> setToolbars({required bool allowed}) => access.setAllowed(
+      MemoryUiAreaRepository(),
+      'p',
+      PluginUiArea.readerToolbars,
+      allowed: allowed,
+    );
+
+    expect(toolbarFor('/תלמוד/בבלי'), ['Mark']);
+    expect(toolbarFor('/הלכה'), isEmpty);
+
+    await setToolbars(allowed: false);
+    expect(toolbarFor('/תלמוד/בבלי'), isEmpty);
+
+    await setToolbars(allowed: true);
+    expect(toolbarFor('/תלמוד/בבלי'), ['Mark']);
+    expect(toolbarFor('/הלכה'), isEmpty);
   });
 }

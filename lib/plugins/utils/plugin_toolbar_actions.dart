@@ -2,6 +2,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:otzaria/core/windowing/app_window_keys.dart';
 import 'package:otzaria/plugins/declarative/models/declarative_program.dart';
+import 'package:otzaria/plugins/models/plugin_book_filter.dart';
 import 'package:otzaria/plugins/models/plugin_toolbar_item.dart';
 import 'package:otzaria/plugins/models/plugin_ui_area.dart';
 import 'package:otzaria/plugins/services/plugin_page_launcher.dart';
@@ -22,17 +23,15 @@ typedef PluginHostActionDispatcher = Future<void> Function(
 /// [placement] — 'primary' לפקדים בשורה עצמה, 'overflow' לפקדים שהתוסף
 /// ביקש להציג רק בתפריט "עוד פעולות" (המסך מזרים אותם ל-alwaysInMenu).
 /// [locationPayload] — נפתר בזמן הלחיצה, כדי שהאירוע ישקף את המיקום העדכני.
-/// [bookType] / [bookSource] — זהות הספר של הסרגל הזה
-/// (`PluginBookIdentity.typeOf` / `sourceOf`). פקד עם `bookTypes` /
-/// `bookSources` מוצג רק כשהערך ברשימה; null מציג רק פקדים שאינם מסננים.
+/// [book] — הספר של הסרגל הזה, שמולו נבדקים מסנני הספר של הפקד; null מציג
+/// רק פקדים שאינם מסננים.
 List<ActionButtonData> buildPluginToolbarActions({
   required List<(String pluginId, PluginToolbarItem item)> records,
   required String context,
   required bool compact,
   required Future<Map<String, dynamic>> Function() locationPayload,
   String placement = 'primary',
-  String? bookType,
-  String? bookSource,
+  PluginFilterPlace? book,
   PluginRuntimeDispatcher? dispatcher,
   int? viewId,
   AppWindowKeys? windowKeys,
@@ -45,10 +44,7 @@ List<ActionButtonData> buildPluginToolbarActions({
     for (final record in records)
       if (record.$2.contexts.contains(context) &&
           record.$2.placement == placement &&
-          record.$2.showsForBook(
-            bookType: bookType,
-            bookSource: bookSource,
-          ))
+          record.$2.bookFilter.allows(book))
         _buildAction(
           pluginId: record.$1,
           item: record.$2,
@@ -72,8 +68,7 @@ List<(int order, ActionButtonData action)> buildOrderedPluginOverflowActions({
   required String context,
   required bool compact,
   required Future<Map<String, dynamic>> Function() locationPayload,
-  String? bookType,
-  String? bookSource,
+  PluginFilterPlace? book,
   PluginRuntimeDispatcher? dispatcher,
   int? viewId,
   AppWindowKeys? windowKeys,
@@ -84,10 +79,7 @@ List<(int order, ActionButtonData action)> buildOrderedPluginOverflowActions({
     for (final record in records)
       if (record.$2.contexts.contains(context) &&
           record.$2.placement == 'overflow' &&
-          record.$2.showsForBook(
-            bookType: bookType,
-            bookSource: bookSource,
-          ))
+          record.$2.bookFilter.allows(book))
         (
           record.$2.order,
           _buildAction(
