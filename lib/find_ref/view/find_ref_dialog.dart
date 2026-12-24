@@ -2054,6 +2054,7 @@ class _FindRefDialogState extends State<FindRefDialog> {
                   fontSize: 12,
                   color: colorScheme.onSurfaceVariant,
                 ),
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             )
