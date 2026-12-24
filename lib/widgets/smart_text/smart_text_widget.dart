@@ -233,6 +233,7 @@ class SmartTextWidget extends StatelessWidget {
         processedHtml: processedHtml,
         highlights: highlights,
         revealedHighlightId: PluginHighlightRevealService.instance.highlightId,
+        holyNames: PluginHighlightRenderer.holyNamesFor(text, settings),
       );
       processedHtml = rendering.html;
       frameRanges = rendering.ranges;
@@ -701,6 +702,18 @@ class _SmartTextWidgetFactory extends OtzariaWidgetFactory {
     final widget = state != null && state.mounted ? state.widget : null;
     final callback = widget is HtmlWidget ? widget.onTapUrl : null;
     return callback != null && await callback(url);
+  }
+
+  /// מספור הרשימה נוסף בתצוגה בלבד, ולכן אינו נספר בהדגשות.
+  @override
+  Widget? buildListMarker(
+    BuildTree tree,
+    InheritedProperties resolved,
+    String listStyleType,
+    int index,
+  ) {
+    final marker = super.buildListMarker(tree, resolved, listStyleType, index);
+    return marker == null ? null : PluginHighlightSkipped(child: marker);
   }
 
   @override
