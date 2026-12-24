@@ -7,6 +7,7 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:otzaria/book_common/highlights/reader_highlights.dart';
 import 'package:otzaria/core/diagnostics/smart_text_render_stats.dart';
 import 'package:html/dom.dart' as dom;
+import 'package:otzaria/plugins/services/text_source_map_service.dart';
 import 'package:otzaria/tabs/models/tab.dart';
 import 'package:otzaria/text_book/utils/hadran_spacing.dart';
 import 'package:otzaria/text_book/utils/link_preview_utils.dart';
@@ -233,6 +234,7 @@ class SmartTextWidget extends StatelessWidget {
         processedHtml: processedHtml,
         highlights: highlights,
         revealedHighlightId: PluginHighlightRevealService.instance.highlightId,
+        holyNames: TextSourceMapService.holyNamesFor(text, settings),
       );
       processedHtml = rendering.html;
       frameRanges = rendering.ranges;
@@ -701,6 +703,18 @@ class _SmartTextWidgetFactory extends OtzariaWidgetFactory {
     final widget = state != null && state.mounted ? state.widget : null;
     final callback = widget is HtmlWidget ? widget.onTapUrl : null;
     return callback != null && await callback(url);
+  }
+
+  /// מספור הרשימה נוסף בתצוגה בלבד, ולכן אינו נספר בהדגשות.
+  @override
+  Widget? buildListMarker(
+    BuildTree tree,
+    InheritedProperties resolved,
+    String listStyleType,
+    int index,
+  ) {
+    final marker = super.buildListMarker(tree, resolved, listStyleType, index);
+    return marker == null ? null : PluginHighlightSkipped(child: marker);
   }
 
   @override

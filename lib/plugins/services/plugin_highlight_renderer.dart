@@ -22,6 +22,7 @@ class PluginHighlightRenderer {
     required String processedHtml,
     required List<PluginHighlight> highlights,
     String? revealedHighlightId,
+    HolyNameProjection? holyNames,
   }) => renderWithRanges(
     bookId: bookId,
     sectionIndex: sectionIndex,
@@ -29,10 +30,12 @@ class PluginHighlightRenderer {
     processedHtml: processedHtml,
     highlights: highlights,
     revealedHighlightId: revealedHighlightId,
+    holyNames: holyNames,
   ).html;
 
   /// מחיל הדגשות ומחזיר את טווחי הציור, תוך בניית מפת מקור פעם אחת. הטווחים
   /// ב-graphemes של צמתי הטקסט ([text]): `<br>` אינו נספר ורווחים לא מכווצים.
+  /// [holyNames]: החלפת שם הוי"ה שיצרה את [processedHtml], למיפוי מדויק שלה.
   ({String html, List<PluginHighlightRenderedRange> ranges, String text})
   renderWithRanges({
     required String bookId,
@@ -41,6 +44,7 @@ class PluginHighlightRenderer {
     required String processedHtml,
     required List<PluginHighlight> highlights,
     String? revealedHighlightId,
+    HolyNameProjection? holyNames,
   }) {
     if (highlights.isEmpty) {
       return (html: processedHtml, ranges: const [], text: '');
@@ -50,6 +54,7 @@ class PluginHighlightRenderer {
       sectionIndex: sectionIndex,
       rawText: rawText,
       processedHtml: processedHtml,
+      holyNames: holyNames,
     );
     final intervals = _resolveIntervals(map, highlights);
     if (intervals.isEmpty) {
@@ -140,6 +145,7 @@ class PluginHighlightRenderer {
     required String rawText,
     required String processedHtml,
     required List<PluginHighlight> highlights,
+    HolyNameProjection? holyNames,
   }) {
     if (highlights.isEmpty) return const [];
     final map = _sourceMapService.cachedFromProcessedHtml(
@@ -147,6 +153,7 @@ class PluginHighlightRenderer {
       sectionIndex: sectionIndex,
       rawText: rawText,
       processedHtml: processedHtml,
+      holyNames: holyNames,
     );
     return _resolveIntervals(map, highlights)
         .map(
