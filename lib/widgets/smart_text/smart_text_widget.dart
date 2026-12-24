@@ -173,6 +173,8 @@ class SmartTextWidget extends StatelessWidget {
                 sectionIndex,
                 Theme.of(context).brightness,
                 plugins: !highlightLayersOnly,
+                sourceText: () =>
+                    TextRendererService.stripHtml(highlightSourceText ?? text),
               )
             : const [],
         hadran ?? processed,
