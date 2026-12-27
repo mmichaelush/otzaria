@@ -1991,10 +1991,38 @@ void main() {
       await tester.tap(find.text('מחק').last);
       await tester.pumpAndSettle();
       expect(pluginBloc.dispatched, [
-        UninstallPluginsRequested([
-          _plugin(id: 'org.idle', name: 'זנוחה'),
-          _plugin(id: 'org.verified', name: 'מאומת'),
-        ], deleteCorrectionDrafts: true),
+        UninstallPluginsRequested(
+          [
+            _plugin(id: 'org.idle', name: 'זנוחה'),
+            _plugin(id: 'org.verified', name: 'מאומת'),
+          ],
+          deleteCorrectionDrafts: true,
+          onlyIfUnused: true,
+        ),
+      ]);
+      expect(find.textContaining('נבחרו'), findsNothing);
+    });
+
+    testWidgets('מי ששימש שוב אחרי הסימון, גם בחלון אחר, אינו מוסר', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.text('הסרה מרוכזת'));
+      await tester.pumpAndSettle();
+      usage.tracker.recordUse('org.verified');
+      await tester.pumpAndSettle();
+      expect(find.text('1 נבחרו'), findsOneWidget);
+
+      await tester.tap(find.text('מחק'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('מחק').last);
+      await tester.pumpAndSettle();
+      expect(pluginBloc.dispatched, [
+        UninstallPluginsRequested(
+          [_plugin(id: 'org.idle', name: 'זנוחה')],
+          deleteCorrectionDrafts: true,
+          onlyIfUnused: true,
+        ),
       ]);
     });
 
@@ -2005,6 +2033,15 @@ void main() {
       await tester.tap(find.text('הסרה מרוכזת'));
       await tester.pumpAndSettle();
       expect(find.text('1 נבחרו'), findsOneWidget);
+    });
+
+    testWidgets('חיפוש בלי תוסף שאינו בשימוש מסתיר את ההסרה המרוכזת', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.enterText(find.byType(TextField), 'בשימוש');
+      await tester.pumpAndSettle();
+      expect(find.text('הסרה מרוכזת'), findsNothing);
     });
 
     testWidgets('המתג מכבה את ההודעה', (tester) async {

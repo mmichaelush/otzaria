@@ -32,6 +32,7 @@ import 'package:otzaria/plugins/models/installed_plugin.dart';
 import 'package:otzaria/plugins/models/plugin_group.dart';
 import 'package:otzaria/plugins/repository/plugin_registry_repository.dart';
 import 'package:otzaria/plugins/models/plugin_valid_permissions.dart';
+import 'package:otzaria/plugins/services/plugin_installation_lock.dart';
 import 'package:otzaria/plugins/services/plugin_manifest_validator.dart';
 import 'package:otzaria/plugins/services/plugin_user_folder_grants.dart';
 import 'package:otzaria/plugins/services/plugin_report_service.dart';
@@ -1693,6 +1694,7 @@ class BackupService {
         // packaged install, and runs only once the user enables it.
         installation
           ..['install_path'] = installPath
+          ..['updated_at'] = DateTime.now().toIso8601String()
           ..['enabled'] = 0
           ..['source_type'] = 'packaged'
           ..['dev_root_path'] = null;
@@ -1704,46 +1706,51 @@ class BackupService {
           skipFileValidation: true,
         );
 
-        // קבצים מגיבוי אינם ארכיון שהחנות חתמה עליו: אין סימון אמון.
-        await PluginTrustStore.instance.forget(pluginId);
-        // כתיבת קבצי התוסף (דריסת התקנה קיימת אם יש).
-        await _restoreDirFromBackup(
-          installPath,
-          (entry['files'] as Map?)?.cast<String, dynamic>() ?? const {},
-          stores,
-        );
+        // באותו תור של התקנות והסרות: הסרה שכבר התחילה לא תמחק את המשוחזר,
+        // והסרה שממתינה תזהה לפי זמן העדכון שזו כבר לא ההתקנה שאושרה.
+        await PluginInstallationLock.run(pluginId, () async {
+          // קבצים מגיבוי אינם ארכיון שהחנות חתמה עליו: אין סימון אמון.
+          await PluginTrustStore.instance.forget(pluginId);
+          // כתיבת קבצי התוסף (דריסת התקנה קיימת אם יש).
+          await _restoreDirFromBackup(
+            installPath,
+            (entry['files'] as Map?)?.cast<String, dynamic>() ?? const {},
+            stores,
+          );
 
-        // כתיבת נתוני התוסף.
-        final dataPath = await AppPaths.getPluginDataPath(pluginId);
-        await _restoreDirFromBackup(
-          dataPath,
-          (entry['data'] as Map?)?.cast<String, dynamic>() ?? const {},
-          stores,
-        );
+          // כתיבת נתוני התוסף.
+          final dataPath = await AppPaths.getPluginDataPath(pluginId);
+          await _restoreDirFromBackup(
+            dataPath,
+            (entry['data'] as Map?)?.cast<String, dynamic>() ?? const {},
+            stores,
+          );
 
-        // רשומת ההתקנה.
-        await db.insertOrUpdatePlugin(plugin);
+          // רשומת ההתקנה.
+          await db.insertOrUpdatePlugin(plugin);
 
-        // הרשאות רשת והפעלה ברקע דורשות אישור מקומי אחרי שחזור.
-        // הרשאות נתיבים ב-_internal שייכות למכשיר שממנו נוצר הגיבוי.
-        final declared = plugin.manifest.permissions.toSet()
-          ..remove(pluginNetworkAccessPermission)
-          ..remove('network.localhost')
-          ..remove(pluginRunOnStartupPermission);
-        await db.importPluginAuxData(pluginId, {
-          'permissions': [
-            for (final row in entry['permissions'] as List? ?? const [])
-              if (declared.contains((row as Map)['permission'])) row,
-          ],
-          'kvStore': [
-            for (final row in entry['kvStore'] as List? ?? const [])
-              if ((row as Map)['namespace'] !=
-                      PluginUserFolderGrants.namespace &&
-                  _isRestorableKV(row))
-                row,
-          ],
-          'publishedRecords': entry['publishedRecords'],
+          // הרשאות רשת והפעלה ברקע דורשות אישור מקומי אחרי שחזור.
+          // הרשאות נתיבים ב-_internal שייכות למכשיר שממנו נוצר הגיבוי.
+          final declared = plugin.manifest.permissions.toSet()
+            ..remove(pluginNetworkAccessPermission)
+            ..remove('network.localhost')
+            ..remove(pluginRunOnStartupPermission);
+          await db.importPluginAuxData(pluginId, {
+            'permissions': [
+              for (final row in entry['permissions'] as List? ?? const [])
+                if (declared.contains((row as Map)['permission'])) row,
+            ],
+            'kvStore': [
+              for (final row in entry['kvStore'] as List? ?? const [])
+                if ((row as Map)['namespace'] !=
+                        PluginUserFolderGrants.namespace &&
+                    _isRestorableKV(row))
+                  row,
+            ],
+            'publishedRecords': entry['publishedRecords'],
+          });
         });
+        PluginRegistryRepository.notifyInventoryChanged();
 
         restored++;
         restoredIds.add(pluginId);

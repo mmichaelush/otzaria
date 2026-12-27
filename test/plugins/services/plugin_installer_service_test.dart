@@ -78,8 +78,9 @@ class FakePluginRegistryRepository extends Mock
       nextUserOrderForNewPlugin;
 
   @override
-  Future<void> deletePlugin(String id) async {
-    if (plugin?.pluginId == id) plugin = null;
+  Future<bool> deletePlugin(InstalledPlugin approved) async {
+    if (plugin?.pluginId == approved.pluginId) plugin = null;
+    return true;
   }
 }
 

@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:otzaria/plugins/bloc/plugin_system_bloc.dart';
 import 'package:otzaria/plugins/bloc/plugin_system_state.dart';
@@ -61,6 +64,8 @@ class UnusedPluginsNotifier with WidgetsBindingObserver {
 
   void start() {
     WidgetsBinding.instance.addObserver(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    HardwareKeyboard.instance.addHandler(_onKey);
     _subscriptions
       ..add(_plugins.stream.listen((_) => _refresh()))
       ..add(
@@ -79,8 +84,11 @@ class UnusedPluginsNotifier with WidgetsBindingObserver {
   }
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _timer?.cancel();
     _startTimer?.cancel();
     for (final subscription in _subscriptions) {
@@ -91,8 +99,31 @@ class UnusedPluginsNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    _tracker.noteAppActive();
+    // במחשב חלון מקבל מיקוד גם בלי המשתמש, למשל כשהנעילה נפתחת.
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      _tracker.noteAppActive();
+    }
     _scheduleIfDue();
+  }
+
+  /// לחיצה, גלילה או הקשה בכל חלון. בלעדיהן אוצריא שנשארת פתוחה כמה ימים
+  /// הייתה נספרת כיום אחד; תוכנה פתוחה שאיש לא נגע בה אינה יום שימוש.
+  void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent ||
+        event is PointerScrollEvent ||
+        event is PointerPanZoomStartEvent) {
+      _onActivity();
+    }
+  }
+
+  bool _onKey(KeyEvent event) {
+    _onActivity();
+    return false;
+  }
+
+  void _onActivity() {
+    if (_tracker.noteAppActive()) _scheduleIfDue();
   }
 
   /// קורא את המותקנים מהמסד. לפני הטעינה הראשונה של ה-bloc אין קריאה, כדי

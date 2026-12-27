@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -237,6 +239,48 @@ void main() {
     await tester.pump(_delay);
     await tester.pump();
     expect(shown, hasLength(1));
+  });
+
+  for (final (name, act) in <(String, Future<void> Function(WidgetTester))>[
+    ('לחיצה', (tester) => tester.tapAt(const Offset(10, 10))),
+    ('הקשה', (tester) => tester.sendKeyEvent(LogicalKeyboardKey.arrowDown)),
+  ]) {
+    testWidgets('$name באוצריא שנשארה פתוחה סופרת כל יום ומעירה את ההודעה', (
+      tester,
+    ) async {
+      h.useAppFor(28);
+      await start(tester);
+      for (var day = 0; day < 3; day++) {
+        h.nextDay();
+        await act(tester);
+        await act(tester);
+      }
+      expect(h.stored['days'], 31);
+      expect(h.idleDaysOf('ext'), 30);
+      await tester.pump(_delay);
+      await tester.pump();
+      expect(shown, hasLength(1));
+    });
+  }
+
+  testWidgets('במחשב קבלת מיקוד לבדה אינה יום שימוש', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    h.useAppFor(28);
+    await start(tester);
+    h.nextDay();
+    notifier!.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(h.stored['days'], 28);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('אוצריא פתוחה שלא נגעו בה אינה צוברת ימי שימוש', (tester) async {
+    h.useAppFor(28);
+    await start(tester);
+    for (var day = 0; day < 3; day++) {
+      h.nextDay();
+      await tester.pump(const Duration(hours: 1));
+    }
+    expect(h.stored['days'], 28);
   });
 
   testWidgets('המעקב מתחיל מיד, וההודעה רק אחרי ההמתנה מהעלייה', (

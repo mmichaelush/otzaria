@@ -150,22 +150,8 @@ class CancelPluginInstall extends PluginSystemEvent {
   ];
 }
 
-class UninstallPluginRequested extends PluginSystemEvent {
-  final String pluginId;
-
-  /// רק כשהמשתמש אישר במפורש גם את מחיקת טיוטות התיקון שלא נשלחו.
-  final bool deleteCorrectionDrafts;
-  const UninstallPluginRequested(
-    this.pluginId, {
-    this.deleteCorrectionDrafts = false,
-  });
-
-  @override
-  List<Object?> get props => [pluginId, deleteCorrectionDrafts];
-}
-
-/// הסרת כמה תוספים בבת אחת, אחרי אישור אחד. תוסף שהסרתו נכשלה אינו עוצר את
-/// האחרים, ובסוף מוצגת הודעה אחת.
+/// הסרת תוסף אחד או יותר אחרי אישור אחד. תוסף פיתוח רק מנותק. תוסף שהסרתו
+/// נכשלה אינו עוצר את האחרים, ובסוף מוצגת הודעה אחת.
 class UninstallPluginsRequested extends PluginSystemEvent {
   /// ההתקנות שהמשתמש אישר להסיר. התקנה שהוחלפה מאז באותו מזהה אינה מוסרת.
   final List<InstalledPlugin> plugins;
@@ -173,7 +159,7 @@ class UninstallPluginsRequested extends PluginSystemEvent {
   /// להסיר רק מי שעדיין אינו בשימוש ברגע ההסרה.
   final bool onlyIfUnused;
 
-  /// ראו [UninstallPluginRequested.deleteCorrectionDrafts].
+  /// רק כשהמשתמש אישר במפורש גם את מחיקת טיוטות התיקון שלא נשלחו.
   final bool deleteCorrectionDrafts;
   const UninstallPluginsRequested(
     this.plugins, {
@@ -187,6 +173,7 @@ class UninstallPluginsRequested extends PluginSystemEvent {
       plugin.pluginId,
       plugin.installedAt,
       plugin.installPath,
+      plugin.updatedAt,
     ],
     deleteCorrectionDrafts,
     onlyIfUnused,

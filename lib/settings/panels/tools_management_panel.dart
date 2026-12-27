@@ -217,6 +217,7 @@ class _ToolsManagementPanelState extends State<ToolsManagementPanel> {
 
   /// מציג רק תוספים והרחבות שלא היו בשימוש לאורך זמן.
   bool _unusedOnly = false;
+  Set<String> _unused = const {};
   late final StreamSubscription<void> _usageChanges;
 
   /// מצב פתיחה/סגירה של אזור הכלים המובנים — סגור כברירת מחדל.
@@ -235,7 +236,7 @@ class _ToolsManagementPanelState extends State<ToolsManagementPanel> {
     registry.registerSectionOpener(_pluginsCardId, _openSearchResult);
     widget.selection.addListener(_onSelectionChanged);
     _usageChanges = PluginUsageTracker.instance.changes.listen((_) {
-      if (mounted) setState(() {});
+      if (mounted) setState(_deselectUsedAgain);
     });
   }
 
@@ -269,6 +270,23 @@ class _ToolsManagementPanelState extends State<ToolsManagementPanel> {
   }
 
   void _onSelectionChanged() => setState(() {});
+
+  /// מי ששימש שוב, גם בחלון אחר, נעלם מהסינון ולכן גם מהסימון להסרה.
+  void _deselectUsedAgain() {
+    final before = _unused;
+    _unused = _unusedIn(
+      _installedPlugins(context.read<PluginSystemBloc>().state),
+    );
+    final used = before.difference(_unused).intersection(_selectedIds);
+    if (_unusedOnly && used.isNotEmpty) {
+      widget.selection.retain(_selectedIds.difference(used));
+    }
+  }
+
+  static Set<String> _unusedIn(List<InstalledPlugin> plugins) => {
+    for (final plugin in plugins)
+      if (PluginUsageTracker.instance.isUnused(plugin)) plugin.pluginId,
+  };
 
   /// "הסרה מרוכזת": כל המוצגים שאינם בשימוש נכנסים לבחירה המרובה, ושם אפשר
   /// לשנות את הסימון לפני המחיקה.
@@ -359,11 +377,7 @@ class _ToolsManagementPanelState extends State<ToolsManagementPanel> {
           builder: (context, settingsState) {
             final plugins = _installedPlugins(pluginState);
             _pruneStaleSelection(plugins);
-            final unused = {
-              for (final plugin in plugins)
-                if (PluginUsageTracker.instance.isUnused(plugin))
-                  plugin.pluginId,
-            };
+            final unused = _unused = _unusedIn(plugins);
             _requestHeadlessUpdateCheck(plugins);
             final visiblePlugins = _visiblePlugins(plugins, unused);
             _syncShownPlugins(plugins, visiblePlugins);
@@ -489,8 +503,11 @@ class _ToolsManagementPanelState extends State<ToolsManagementPanel> {
                                             () => _unusedOnly = value,
                                           ),
                                         ),
-                                        if (unused.isNotEmpty &&
-                                            !_isSelectionMode)
+                                        if (!_isSelectionMode &&
+                                            visiblePlugins.any(
+                                              (p) =>
+                                                  unused.contains(p.pluginId),
+                                            ))
                                           ActionButton.warningSoft(
                                             icon: FluentIcons.delete_24_regular,
                                             text: context.settingsText(
@@ -803,7 +820,7 @@ class PluginSelectionBar extends StatelessWidget {
                                   plugins: plugins,
                                 ),
                                 _ActionBar(
-                                  selectedIds: selection.ids,
+                                  selection: selection,
                                   plugins: plugins,
                                 ),
                               ],
@@ -867,16 +884,16 @@ class _SelectionHeader extends StatelessWidget {
 }
 
 class _ActionBar extends StatelessWidget {
-  final Set<String> selectedIds;
+  final PluginSelection selection;
   final List<InstalledPlugin> plugins;
 
   const _ActionBar({
-    required this.selectedIds,
+    required this.selection,
     required this.plugins,
   });
 
   Iterable<InstalledPlugin> get _selectedPlugins =>
-      plugins.where((p) => selectedIds.contains(p.pluginId));
+      plugins.where((p) => selection.ids.contains(p.pluginId));
 
   /// הנבחרים שיש להם דף — רק עליהם חלות הסתרה והצמדה לניווט.
   Iterable<InstalledPlugin> get _selectedPagePlugins =>
@@ -923,7 +940,7 @@ class _ActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasSelection = selectedIds.isNotEmpty;
+    final hasSelection = selection.ids.isNotEmpty;
 
     return SizedBox(
       width: double.infinity,
@@ -1103,9 +1120,16 @@ class _ActionBar extends StatelessWidget {
     );
   }
 
-  void _onDelete(BuildContext context) => unawaited(
-    showDeletePluginsDialog(context, _selectedPlugins.toList()),
-  );
+  Future<void> _onDelete(BuildContext context) async {
+    final plugins = _selectedPlugins.toList();
+    if (await showDeletePluginsDialog(
+      context,
+      plugins,
+      onlyIfUnused: plugins.every(PluginUsageTracker.instance.isStillUnused),
+    )) {
+      selection.exit();
+    }
+  }
 }
 
 // ──────────────────────────────────────────────────────────────────────────────

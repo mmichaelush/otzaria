@@ -1810,9 +1810,7 @@ class MainWindowScreenState extends State<MainWindowScreen>
         confirmText: 'הסר את הישן',
       );
       if (value == true) {
-        for (final p in state.duplicates) {
-          bloc.add(UninstallPluginRequested(p.pluginId));
-        }
+        bloc.add(UninstallPluginsRequested(state.duplicates));
       } else {
         bloc.add(LoadPlugins());
       }

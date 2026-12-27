@@ -212,19 +212,16 @@ class PluginInstallerService {
     required Map<String, bool> grantedPermissions,
     InstalledPlugin? expectedPlugin,
     Map<String, bool> expectedPermissions = const {},
-  }) {
-    Future<void> finalize() => _finalizeInstall(
+  }) => PluginInstallationLock.run(
+    manifest.id,
+    () => _finalizeInstall(
       tempDirPath,
       manifest,
       grantedPermissions: grantedPermissions,
       expectedPlugin: expectedPlugin,
       expectedPermissions: expectedPermissions,
-    );
-    // שדרוג עם [expectedPlugin] נבדק בטרנזקציה עצמה, ונכשל אם התוסף הוסר.
-    return expectedPlugin == null
-        ? PluginInstallationLock.run(manifest.id, finalize)
-        : finalize();
-  }
+    ),
+  );
 
   /// מתקין חבילה רק כאשר המזהה פנוי ואין עבורו נתונים שמורים.
   Future<void> finalizeNewInstall(
@@ -409,14 +406,26 @@ class PluginInstallerService {
     }
   }
 
-  Future<void> uninstallPlugin(String pluginId) async {
-    final plugin = await _repository.getPlugin(pluginId);
-    if (plugin != null) {
-      await _repository.deletePlugin(pluginId);
+  /// מסיר את התוסף. `false`, ודבר לא נמחק, אם אינו מותקן, או אם ההתקנה,
+  /// ההפעלה או הרשאת הרקע השתנו מאז ש-[approved] נקרא.
+  ///
+  /// [onRemoved] רץ אחרי מחיקת הרשומה ולפני הקבצים, כדי שקובץ נעול לא יעצור
+  /// את שאר הניקוי.
+  Future<bool> uninstallPlugin(
+    String pluginId, {
+    InstalledPlugin? approved,
+    Future<void> Function()? onRemoved,
+  }) async {
+    final plugin = approved ?? await _repository.getPlugin(pluginId);
+    if (plugin == null || !await _repository.deletePlugin(plugin)) return false;
+    try {
+      await onRemoved?.call();
+    } finally {
       await _trustStore.forget(pluginId);
       await _deletePluginDataDirs(pluginId);
       await _deleteDirIfExists(plugin.installPath);
     }
+    return true;
   }
 
   /// מאפס את התוסף למצב שלאחר התקנה: מוחק את הנתונים שאגר במסד ואת תיקיות

@@ -23,6 +23,9 @@ class PluginRegistryRepository {
   /// PluginSystemBloc משלו, והרשימה שבו אינה מתעדכנת משינוי בחלון אחר.
   static Stream<void> get inventoryChanges => _inventoryChanges.stream;
 
+  /// לכתיבה שאינה עוברת כאן, כמו שחזור מגיבוי.
+  static void notifyInventoryChanged() => _inventoryChanges.add(null);
+
   PluginRegistryRepository({PluginSystemDatabase? database})
     : _db = database ?? PluginSystemDatabase.instance;
 
@@ -204,14 +207,19 @@ class PluginRegistryRepository {
     _inventoryChanges.add(null);
   }
 
-  Future<void> deletePlugin(String pluginId) async {
-    final plugin = await getPlugin(pluginId);
-    if (plugin != null && plugin.isDevelopment) {
+  /// מוחק את [approved] רק אם הוא עדיין כפי שנקרא. מחזיר האם נמחק.
+  Future<bool> deletePlugin(InstalledPlugin approved) async {
+    if (approved.isDevelopment) {
       throw ArgumentError(
         'Cannot delete a development plugin. Use detachDevelopmentPlugin instead.',
       );
     }
-    await _db.deletePlugin(pluginId);
+    if (!await _db.deletePluginIfUnchanged(approved)) return false;
+    _pluginDeleted(approved.pluginId);
+    return true;
+  }
+
+  void _pluginDeleted(String pluginId) {
     revokePendingFileAccess(pluginId);
     _revokeSemanticAccess(pluginId);
     _groupChanges.add(this);
@@ -258,10 +266,7 @@ class PluginRegistryRepository {
       );
     }
     await _db.deletePlugin(pluginId);
-    revokePendingFileAccess(pluginId);
-    _revokeSemanticAccess(pluginId);
-    _groupChanges.add(this);
-    _inventoryChanges.add(null);
+    _pluginDeleted(pluginId);
   }
 
   Future<void> updateNavRailPinState(
@@ -269,10 +274,12 @@ class PluginRegistryRepository {
     bool pinnedToNavRail,
   ) async {
     await _db.updatePluginNavRailPinState(pluginId, pinnedToNavRail);
+    _inventoryChanges.add(null);
   }
 
   Future<void> updateShowInTools(String pluginId, bool showInTools) async {
     await _db.updatePluginShowInTools(pluginId, showInTools);
+    _inventoryChanges.add(null);
   }
 
   /// שומר סדר מותאם אישית של תוספים לפי מיקומם ברשימה הנתונה.

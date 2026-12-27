@@ -64,6 +64,9 @@ class _FakeRepo implements PluginRegistryRepository {
   final ids = <String, String>{'p1': '[7]', 'p2': '[99]'};
   String? failUninstallOf;
 
+  /// הרשאה או מצב שהשתנו רגע לפני הכתיבה: המחיקה המותנית אינה מוחקת.
+  bool changesDuringDelete = false;
+
   @override
   Future<InstalledPlugin?> getPlugin(String pluginId) async =>
       plugins[pluginId];
@@ -91,6 +94,14 @@ class _FakeRepo implements PluginRegistryRepository {
   @override
   Future<List<InstalledPlugin>> getAllPlugins() async =>
       plugins.values.toList();
+  final detached = <String>[];
+
+  @override
+  Future<void> detachDevelopmentPlugin(String pluginId) async {
+    detached.add(pluginId);
+    plugins.remove(pluginId);
+  }
+
   @override
   Future<List<InstalledPlugin>> getDevelopmentPlugins() async => [];
   @override
@@ -103,10 +114,17 @@ class _StubInstaller extends PluginInstallerService {
   final _FakeRepo repo;
 
   @override
-  Future<void> uninstallPlugin(String pluginId) async {
+  Future<bool> uninstallPlugin(
+    String pluginId, {
+    InstalledPlugin? approved,
+    Future<void> Function()? onRemoved,
+  }) async {
     if (repo.failUninstallOf == pluginId) throw StateError('קובץ נעול');
+    if (repo.changesDuringDelete) return false;
     repo.plugins.remove(pluginId);
     repo.ids.remove(pluginId);
+    await onRemoved?.call();
+    return true;
   }
 
   @override
@@ -122,6 +140,7 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
   final cancelled = <Object?>[];
   String? failureMethod;
   Completer<void>? scheduleGate;
+  void Function()? onCancel;
   late CalendarAlertsOwner owner;
 
   setUpAll(() async {
@@ -135,7 +154,10 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
           if (call.method == failureMethod) {
             throw PlatformException(code: 'unavailable');
           }
-          if (call.method == 'cancel') cancelled.add(call.arguments);
+          if (call.method == 'cancel') {
+            cancelled.add(call.arguments);
+            onCancel?.call();
+          }
           return true;
         });
     if (initializeNotifications) await NotificationService().init();
@@ -151,6 +173,7 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
     cancelled.clear();
     failureMethod = null;
     scheduleGate = null;
+    onCancel = null;
   });
 
   PluginSystemBloc blocFor(_FakeRepo repo) {
@@ -193,7 +216,7 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
       } else {
         repo.ids['p1'] = ids;
       }
-      await run(const UninstallPluginRequested('p1'), repository: repo);
+      await run(UninstallPluginsRequested([_plugin('p1')]), repository: repo);
       expect(calls, isEmpty);
       expect(NotificationService().isInitialized, initializeNotifications);
       expect(repo.plugins.containsKey('p1'), isFalse);
@@ -202,7 +225,7 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
   }
 
   final events = <PluginSystemEvent>[
-    const UninstallPluginRequested('p1'),
+    UninstallPluginsRequested([_plugin('p1')]),
     const ResetPluginDataRequested('p1'),
   ];
   for (final event in resetFirst ? events.reversed : events) {
@@ -246,7 +269,7 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
       await pumpEventQueue();
       expect(calls.map((call) => call.method), ['zonedSchedule']);
 
-      bloc.add(const UninstallPluginRequested('p1'));
+      bloc.add(UninstallPluginsRequested([_plugin('p1')]));
       await pumpEventQueue();
       scheduleGate!.complete();
       expect((await scheduled)['ok'], isTrue);
@@ -258,7 +281,7 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
     });
   }
 
-  test('הסרה מרוכזת מסירה את כולם וטוענת את הרשימה פעם אחת', () async {
+  test('הסרה מרוכזת מסירה את כולם, והרשימה מתעדכנת אחרי כל אחד', () async {
     final repo = _FakeRepo();
     final bloc = blocFor(repo);
     final loaded = <List<String>>[];
@@ -268,10 +291,15 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
       }
     });
     addTearDown(subscription.cancel);
+    final gate = Completer<void>();
+    unawaited(PluginInstallationLock.run('p2', () => gate.future));
     bloc.add(UninstallPluginsRequested([_plugin('p1'), _plugin('p2')]));
     await pumpEventQueue();
+    expect(loaded.last, ['p2']);
+    gate.complete();
+    await pumpEventQueue();
     expect(cancelled, [7, 99]);
-    expect(loaded, [<String>[]]);
+    expect(loaded.last, isEmpty);
   });
 
   test('כשל בהסרת אחד אינו עוצר את האחרים, והרשימה מתעדכנת', () async {
@@ -282,8 +310,8 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
     );
     expect(repo.plugins.keys, ['p1']);
     expect(
-      PluginMessages.pluginsUninstallIncomplete(['תוסף p1']),
-      'ההסרה לא הושלמה עבור: תוסף p1',
+      PluginMessages.pluginsUninstallIncomplete(['א', 'ב']),
+      'ההסרה לא הושלמה עבור:\nא\nב',
     );
   });
 
@@ -322,6 +350,42 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
     expect(cancelled, isEmpty);
   });
 
+  test('מחיקה שבוטלה ברגע האחרון משאירה את התוסף', () async {
+    final repo = _FakeRepo()..changesDuringDelete = true;
+    await run(
+      UninstallPluginsRequested([_plugin('p2')]),
+      repository: repo,
+    );
+    expect(repo.plugins, contains('p2'));
+  });
+
+  test('תוסף פיתוח מנותק באותה הסרה ובלי למחוק קבצים', () async {
+    final repo = _FakeRepo()
+      ..plugins['p1'] = usagePlugin('p1', sourceType: 'development');
+    await run(
+      UninstallPluginsRequested([repo.plugins['p1']!, _plugin('p2')]),
+      repository: repo,
+    );
+    expect(repo.detached, ['p1']);
+    expect(repo.plugins, isEmpty);
+  });
+
+  test('שימוש בזמן ההמתנה לביטול ההתראות מבטל את ההסרה', () async {
+    final previous = PluginUsageTracker.instance;
+    addTearDown(() => PluginUsageTracker.instance = previous);
+    final repo = _FakeRepo()..plugins['p1'] = usagePlugin('p1');
+    final harness = PluginUsageHarness(plugins: [repo.plugins['p1']!])
+      ..useAppFor(31);
+    PluginUsageTracker.instance = harness.tracker;
+    onCancel = () => harness.tracker.recordUse('p1');
+    await run(
+      UninstallPluginsRequested([repo.plugins['p1']!], onlyIfUnused: true),
+      repository: repo,
+    );
+    expect(cancelled, [7]);
+    expect(repo.plugins, contains('p1'));
+  });
+
   test('הסרה מההודעה מדלגת על מי שנעשה בו שימוש מאז', () async {
     final previous = PluginUsageTracker.instance;
     addTearDown(() => PluginUsageTracker.instance = previous);
@@ -343,7 +407,7 @@ void main({bool initializeNotifications = true, bool resetFirst = false}) {
 
   test('כל מזהי התוסף מבוטלים בלי לגעת בתוסף אחר', () async {
     final repo = _FakeRepo()..ids['p1'] = '[7,11]';
-    await run(const UninstallPluginRequested('p1'), repository: repo);
+    await run(UninstallPluginsRequested([_plugin('p1')]), repository: repo);
     expect(cancelled, [7, 11]);
     expect(repo.ids['p2'], '[99]');
   });

@@ -120,7 +120,8 @@ class _UnusedPluginsDialogState extends State<UnusedPluginsDialog> {
       title: context.settingsText(texts.title),
       icon: FluentIcons.puzzle_piece_24_regular,
       scrollable: true,
-      scrollBodyWithKeys: true,
+      // ברשימה עם תיבות סימון החיצים עוברים ביניהן.
+      scrollBodyWithKeys: _single,
       actions: [
         ActionButton.ghost(
           text: context.settingsText(
@@ -129,11 +130,11 @@ class _UnusedPluginsDialogState extends State<UnusedPluginsDialog> {
           onPressed: () => _close(UnusedPluginsChoice.never),
         ),
         ActionButton.neutral(
+          autofocus: true,
           text: context.settingsText('הזכר לי מאוחר יותר'),
           onPressed: () => _close(UnusedPluginsChoice.later),
         ),
-        ActionButton.recommended(
-          autofocus: true,
+        ActionButton.warning(
           text: _removeLabel(context),
           onPressed: _selected.isEmpty ? null : _remove,
         ),

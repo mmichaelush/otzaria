@@ -9,6 +9,7 @@ import 'package:otzaria/plugins/services/plugin_store_link_parser.dart';
 import 'package:otzaria/plugins/services/plugin_text_reader_registry.dart';
 import 'package:otzaria/settings/engine/app_settings_store.dart';
 import 'package:otzaria/settings/engine/settings_repository.dart';
+import 'package:otzaria/utils/calendar_days.dart';
 
 /// הרשאות שתוצאתן נראית גם בלי פעולה של המשתמש בתוסף: אירועים בלוח השנה,
 /// התראות מתוזמנות וספרים ברשימת הספרייה.
@@ -24,8 +25,8 @@ bool isPluginUseMeasurable(InstalledPlugin plugin) {
   final manifest = plugin.manifest;
   if (manifest.permissions.any(_passivePermissions.contains)) return false;
   final startup = manifest.startup;
-  // בלי תרומות מוצהרות, הרשאת הרקע מריצה את התוסף מהעלייה ועד הסגירה.
-  if (startup == null || startup.isEmpty) return !plugin.runOnStartupGranted;
+  // בלי תרומות מוצהרות אין מה שיפעיל את התוסף ברקע, גם כשההרשאה ניתנה.
+  if (startup == null || startup.isEmpty) return true;
   if (startup.publishedData.isNotEmpty ||
       startup.libraryBooks.isNotEmpty ||
       startup.externalEditions.isNotEmpty) {
@@ -162,8 +163,11 @@ class PluginUsageTracker {
     }
   }
 
-  /// המשתמש פעיל באוצריא: פותח יום שימוש חדש אם התאריך התחלף.
-  void noteAppActive() => _startDayIfNeeded();
+  /// המשתמש פעיל באוצריא. `true` אם התאריך התחלף ונפתח יום שימוש חדש.
+  bool noteAppActive() {
+    final previous = _usageDays;
+    return _startDayIfNeeded() && _usageDays != previous;
+  }
 
   /// מעדכן את התוספים המותקנים ואת זמינותם. תוסף פיתוח ותוסף שהוסר יוצאים
   /// מהמעקב, ואם יחזרו אליו הספירה תתחיל מחדש.
@@ -309,7 +313,7 @@ class PluginUsageTracker {
   /// סוגר את יום השימוש הקודם ופותח את הנוכחי. `false` כשאין עדיין הגדרות.
   bool _startDayIfNeeded() {
     if (!_load()) return false;
-    final today = _dayKey(_clock());
+    final today = calendarDayKey(_clock());
     final previous = _day;
     if (previous == today) return true;
     // דף שהוצג עד עכשיו שייך ליום הקודם, וביום החדש הוא נמדד מההתחלה.
@@ -318,8 +322,11 @@ class PluginUsageTracker {
     if (previous != null && today.compareTo(previous) < 0) {
       // מעבר לאזור זמן מערבי חוזר ליום שכבר נספר; שעון שתוקן אחורה יותר מזה
       // מתחיל לספור מהתאריך החדש.
-      final back = DateTime.parse(previous).difference(DateTime.parse(today));
-      if (back <= const Duration(hours: 25)) return true;
+      final back = calendarDaysBetween(
+        DateTime.parse(today),
+        DateTime.parse(previous),
+      );
+      if (back <= 1) return true;
       _day = today;
       _save();
       return true;
@@ -342,11 +349,6 @@ class PluginUsageTracker {
     _save();
     return true;
   }
-
-  static String _dayKey(DateTime time) =>
-      '${time.year.toString().padLeft(4, '0')}-'
-      '${time.month.toString().padLeft(2, '0')}-'
-      '${time.day.toString().padLeft(2, '0')}';
 
   bool _load() {
     if (_loaded) return true;

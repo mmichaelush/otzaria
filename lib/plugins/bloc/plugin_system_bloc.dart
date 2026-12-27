@@ -76,6 +76,7 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
   StreamSubscription<TabsState>? _readerStateSub;
   Future<void>? _closeFuture;
   StreamSubscription<PluginRegistryRepository>? _groupChangesSub;
+  StreamSubscription<void>? _inventoryChangesSub;
   bool _groupsRequested = false;
   bool _groupsLoaded = false;
   int _groupReadGeneration = 0;
@@ -133,7 +134,6 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
     on<ConfirmPluginInstall>(_onConfirmPluginInstall);
     on<CancelPluginInstall>(_onCancelPluginInstall);
     on<PluginOverwriteDeclined>(_onPluginOverwriteDeclined);
-    on<UninstallPluginRequested>(_onUninstallPluginRequested);
     on<UninstallPluginsRequested>(_onUninstallPluginsRequested);
     on<ResetPluginDataRequested>(_onResetPluginDataRequested);
     on<PinPluginToNavRailRequested>(_onPinPluginToNavRailRequested);
@@ -160,6 +160,9 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
     on<ConfirmDevPluginInstall>(_onConfirmDevPluginInstall);
 
     PluginShortcutRegistry.instance.addListener(_onPluginShortcutsChanged);
+    _inventoryChangesSub = PluginRegistryRepository.inventoryChanges.listen(
+      (_) => unawaited(_reloadIfInventoryDiffers()),
+    );
 
     _devWatchSub = this.devWatchService.events.listen((change) {
       unawaited(_handleDevChange(change));
@@ -185,6 +188,7 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
       await _devWatchSub?.cancel();
       await _readerStateSub?.cancel();
       await _groupChangesSub?.cancel();
+      await _inventoryChangesSub?.cancel();
       if (_sharedDevWatcher) {
         PluginDevWatchService.release();
       } else {
@@ -216,6 +220,28 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
       debugPrint('Plugin dev reload error [${change.pluginId}]: $error');
     }
   }
+
+  /// שינוי שנעשה בחלון אחר: בלי זה תוסף שהוסר שם נשאר כאן בסרגל ובכלים.
+  Future<void> _reloadIfInventoryDiffers() async {
+    if (state is! PluginSystemLoaded) return;
+    final List<InstalledPlugin> plugins;
+    try {
+      plugins = await repository.getAllPlugins();
+    } catch (error) {
+      debugPrint('Plugin inventory check failed: $error');
+      return;
+    }
+    if (isClosed) return;
+    if (state case PluginSystemLoaded(plugins: final shown)
+        when !setEquals(_inventoryOf(shown), _inventoryOf(plugins))) {
+      add(LoadPlugins());
+    }
+  }
+
+  static Set<Object> _inventoryOf(List<InstalledPlugin> plugins) => {
+    for (final p in plugins)
+      (p.pluginId, p.installPath, p.enabled, p.pinnedToNavRail, p.showInTools),
+  };
 
   Future<void> _onLoadPlugins(
     LoadPlugins event,
@@ -823,7 +849,7 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
       local = null;
       final duplicates = await _findSameNameDuplicates(event.manifest);
       if (duplicates.isNotEmpty) {
-        // הממשק מציג דיאלוג ומוסיף בעצמו UninstallPluginRequested / LoadPlugins.
+        // הממשק מציג דיאלוג ומוסיף בעצמו UninstallPluginsRequested / LoadPlugins.
         emit(
           PluginSystemDuplicateNameDetected(
             installedPluginId: event.manifest.id,
@@ -898,82 +924,88 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
     add(LoadPlugins());
   }
 
-  Future<void> _onUninstallPluginRequested(
-    UninstallPluginRequested event,
-    Emitter<PluginSystemState> emit,
-  ) async {
-    try {
-      await PluginInstallationLock.run(
-        event.pluginId,
-        () => _uninstall(
-          event.pluginId,
-          deleteCorrectionDrafts: event.deleteCorrectionDrafts,
-        ),
-      );
-      add(LoadPlugins());
-    } catch (e) {
-      UiSnack.showError(_errorText(e, PluginMessages.uninstallPluginError));
-    }
-  }
-
+  /// מסיר בזה אחר זה את מה שהמשתמש אישר. כשל באחד אינו עוצר את האחרים, ומי
+  /// שהשתנה מאז האישור נשאר עם נתוניו.
   Future<void> _onUninstallPluginsRequested(
     UninstallPluginsRequested event,
     Emitter<PluginSystemState> emit,
   ) async {
-    final failed = <String>[];
+    final removed = <String>[];
     final skipped = <String>[];
+    final failed = <String, Object>{};
     for (final plugin in event.plugins) {
-      final id = plugin.pluginId;
       try {
-        final removed = await PluginInstallationLock.run(id, () async {
-          final current = await repository.getPlugin(id);
-          // הוסר בינתיים מחלון אחר.
-          if (current == null) return true;
-          if (!_isSameInstallation(current, plugin) ||
-              (event.onlyIfUnused &&
-                  !PluginUsageTracker.instance.isStillUnused(current))) {
-            return false;
-          }
-          await _uninstall(
-            id,
-            deleteCorrectionDrafts: event.deleteCorrectionDrafts,
-          );
-          return true;
-        });
-        if (!removed) skipped.add(plugin.name);
-      } catch (e, stackTrace) {
-        debugPrint('Failed to uninstall plugin $id: $e\n$stackTrace');
-        failed.add(plugin.name);
+        final result = await PluginInstallationLock.run(
+          plugin.pluginId,
+          () => plugin.isDevelopment
+              ? _detachDevelopment(plugin.pluginId)
+              : _uninstall(plugin, event),
+        );
+        if (result == null) continue;
+        (result ? removed : skipped).add(plugin.name);
+        if (result) add(LoadPlugins());
+      } catch (error, stackTrace) {
+        debugPrint(
+          'Failed to uninstall plugin ${plugin.pluginId}: $error\n$stackTrace',
+        );
+        failed[plugin.name] = error;
       }
     }
-    // גם אחרי כשל: הסרה שנקטעה באמצע אולי כבר הוציאה את התוסף מהרשימה.
-    add(LoadPlugins());
+    // הסרה שנקטעה באמצע אולי כבר הוציאה את התוסף מהרשימה, ומי שדולג השתנה.
+    if (removed.isEmpty || failed.isNotEmpty || skipped.isNotEmpty) {
+      add(LoadPlugins());
+    }
     if (failed.isEmpty && skipped.isEmpty) {
-      UiSnack.show(PluginMessages.pluginsUninstalled(event.plugins.length));
+      if (removed.isNotEmpty) {
+        UiSnack.show(PluginMessages.pluginsUninstalled(removed));
+      }
       return;
     }
     UiSnack.showError(
       [
-        if (failed.isNotEmpty)
-          PluginMessages.pluginsUninstallIncomplete(failed),
-        if (skipped.isNotEmpty) PluginMessages.pluginsUninstallSkipped(skipped),
+        if (removed.isNotEmpty) PluginMessages.pluginsUninstalled(removed),
+        if (failed.length == 1)
+          _errorText(failed.values.single, PluginMessages.uninstallPluginError)
+        else if (failed.isNotEmpty)
+          PluginMessages.pluginsUninstallIncomplete([...failed.keys]),
+        if (skipped.isNotEmpty)
+          PluginMessages.pluginsUninstallSkipped(
+            skipped,
+            becauseUsed: event.onlyIfUnused,
+          ),
       ].join('\n'),
     );
   }
 
-  /// עדכון או התקנה מחדש כותבים תיקייה חדשה; התקנה מחדש גם זמן התקנה חדש.
+  /// עדכון והתקנה מחדש כותבים תיקייה חדשה, ושחזור מגיבוי זמן עדכון חדש.
   static bool _isSameInstallation(InstalledPlugin a, InstalledPlugin b) =>
       a.installPath == b.installPath &&
-      a.installedAt.isAtSameMomentAs(b.installedAt);
+      a.installedAt.isAtSameMomentAs(b.installedAt) &&
+      a.updatedAt.isAtSameMomentAs(b.updatedAt);
 
-  Future<void> _uninstall(
-    String pluginId, {
-    required bool deleteCorrectionDrafts,
-  }) async {
-    await _endCorrectionSessions(
-      pluginId,
-      deleteDrafts: deleteCorrectionDrafts,
-    );
+  /// `false`, והתוסף נשאר עם נתוניו, אם הוא השתנה מאז ש-[plugin] אושר; `null`
+  /// אם כבר הוסר בחלון אחר.
+  Future<bool?> _uninstall(
+    InstalledPlugin plugin,
+    UninstallPluginsRequested event,
+  ) async {
+    final pluginId = plugin.pluginId;
+    bool approves(InstalledPlugin? current) =>
+        current != null &&
+        _isSameInstallation(current, plugin) &&
+        (!event.onlyIfUnused ||
+            PluginUsageTracker.instance.isStillUnused(current));
+
+    final current = await repository.getPlugin(pluginId);
+    if (current == null) return null;
+    if (!approves(current)) return false;
+    // לפני המחיקה, כי מזהי ההתראות שמורים בנתוני התוסף.
+    await _cancelPluginNotifications(pluginId);
+    // בזמן ההמתנה התוסף יכול לקבל הרשאה או להיות בשימוש. מכאן ועד המחיקה אין
+    // await, והמחיקה עצמה מותנית בהתקנה שנקראה כאן.
+    final approved = await repository.getPlugin(pluginId);
+    if (!approves(approved)) return false;
+    PluginCorrectionSessionService.instance.removeOwner(pluginId);
     _removeDeclarative(pluginId);
     ContextMenuRegistry.instance.removeAll(pluginId);
     PluginToolbarRegistry.instance.removeAll(pluginId);
@@ -984,10 +1016,20 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
     // מיד, ולא בסנכרון שאחרי: רשימה שבאמצע שמירה הייתה נכתבת שוב ל-DB.
     PluginLibraryBooksRegistry.instance.removePlugin(pluginId);
     PluginNewTabPageRegistry.instance.remove(pluginId);
-    await _cancelPluginNotifications(pluginId);
-    await _installerService.uninstallPlugin(pluginId);
-    _pluginCalendarEventsRemoved();
-    PluginNewTabPageRegistry.instance.remove(pluginId);
+    final removed = await _installerService.uninstallPlugin(
+      pluginId,
+      approved: approved,
+      onRemoved: () async {
+        _pluginCalendarEventsRemoved();
+        PluginNewTabPageRegistry.instance.remove(pluginId);
+        if (event.deleteCorrectionDrafts) {
+          await PluginCorrectionSessionService.instance.purgeOwner(pluginId);
+        }
+      },
+    );
+    // התוסף נשאר, ולכן גם מה שהוא רשם בזמן ריצה חוזר.
+    if (!removed) await PluginRuntimeDispatcher.instance.reloadPlugin(pluginId);
+    return removed;
   }
 
   Future<void> _onResetPluginDataRequested(
@@ -1105,6 +1147,7 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
   }) async {
     try {
       await repository.saveEnabledChoice(pluginId, enabled);
+      if (enabled) PluginUsageTracker.instance.restart(pluginId);
       UiSnack.show(PluginMessages.safeModeChoiceSaved(enabled: enabled));
       add(LoadPlugins());
     } catch (e) {
@@ -1262,21 +1305,29 @@ class PluginSystemBloc extends Bloc<PluginSystemEvent, PluginSystemState> {
     Emitter<PluginSystemState> emit,
   ) async {
     try {
-      PluginCorrectionSessionService.instance.removeOwner(event.pluginId);
-      _removeDeclarative(event.pluginId);
-      ContextMenuRegistry.instance.removeAll(event.pluginId);
-      PluginToolbarRegistry.instance.removeAll(event.pluginId);
-      PluginHighlightRegistry.instance.removePlugin(event.pluginId);
-      _removeSearchProviders(event.pluginId);
-      PluginNewTabPageRegistry.instance.remove(event.pluginId);
-      PluginFileServer.instance.revokeAllForPlugin(event.pluginId);
-      await repository.detachDevelopmentPlugin(event.pluginId);
-      PluginNewTabPageRegistry.instance.remove(event.pluginId);
-      devWatchService.stopWatcher(event.pluginId);
+      await PluginInstallationLock.run(
+        event.pluginId,
+        () => _detachDevelopment(event.pluginId),
+      );
       add(LoadPlugins());
     } catch (e) {
       UiSnack.showError(PluginMessages.detachDevPluginError(e));
     }
+  }
+
+  Future<bool> _detachDevelopment(String pluginId) async {
+    PluginCorrectionSessionService.instance.removeOwner(pluginId);
+    _removeDeclarative(pluginId);
+    ContextMenuRegistry.instance.removeAll(pluginId);
+    PluginToolbarRegistry.instance.removeAll(pluginId);
+    PluginHighlightRegistry.instance.removePlugin(pluginId);
+    _removeSearchProviders(pluginId);
+    PluginNewTabPageRegistry.instance.remove(pluginId);
+    PluginFileServer.instance.revokeAllForPlugin(pluginId);
+    await repository.detachDevelopmentPlugin(pluginId);
+    PluginNewTabPageRegistry.instance.remove(pluginId);
+    devWatchService.stopWatcher(pluginId);
+    return true;
   }
 
   Future<void> _onReloadDevelopmentPluginRequested(

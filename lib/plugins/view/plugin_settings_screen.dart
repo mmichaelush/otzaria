@@ -27,37 +27,19 @@ import 'package:otzaria/settings/widgets/settings_card.dart';
 import 'package:otzaria/theme/theme_exports.dart';
 import 'package:path/path.dart' as p;
 
-/// פונקציה משותפת לדיאלוג אישור מחיקת תוסף — קוראת מ-tools_management_panel
-/// ומ-PluginSettingsScreen.
-///
-/// מחזירה `true` אם המשתמש אישר ומחיקה הופעלה, `false` אם ביטל.
+/// מחיקת תוסף אחד, כמו ב-[showDeletePluginsDialog]; תוסף פיתוח מנותק בלי אישור.
 Future<bool> showDeletePluginDialog(
   BuildContext context,
   InstalledPlugin plugin,
 ) async {
-  final bloc = context.read<PluginSystemBloc>();
-  if (plugin.isDevelopment) {
-    bloc.add(DetachDevelopmentPluginRequested(plugin.pluginId));
-    return true;
-  }
-  final confirmed = await showWarningDialog(
-    context: context,
-    title: 'למחוק את התוסף סופית?',
-    content: 'האם אתה בטוח שברצונך למחוק את התוסף "${plugin.name}"?',
-    subtitle:
-        'המחיקה תכלול את כל נתוני התוסף, המטמון והפעולות שלו, '
-        'וגם טיוטות תיקון שלא נשלחו. הליך זה סופי.',
-    cancelText: 'ביטול',
-    confirmText: 'מחק',
-  );
-  if (confirmed != true) return false;
-  bloc.add(
-    UninstallPluginRequested(plugin.pluginId, deleteCorrectionDrafts: true),
+  if (!plugin.isDevelopment) return showDeletePluginsDialog(context, [plugin]);
+  context.read<PluginSystemBloc>().add(
+    DetachDevelopmentPluginRequested(plugin.pluginId),
   );
   return true;
 }
 
-/// אישור אחד למחיקת כמה תוספים, עם שמות כולם. תוסף פיתוח רק מנותק.
+/// אישור אחד למחיקת תוסף אחד או יותר, עם השמות. תוסף פיתוח רק מנותק.
 /// [onlyIfUnused]: מי שנעשה בו שימוש בזמן שהדיאלוג פתוח אינו נמחק.
 ///
 /// מחזירה `true` אם המשתמש אישר והמחיקה הופעלה, `false` אם ביטל.
@@ -80,7 +62,7 @@ Future<bool> showDeletePluginsDialog(
             args: {'name': names},
           )
         : context.settingsText(
-            'האם למחוק {count} תוסף(ים)?\n\n• {names}',
+            'האם למחוק {count} תוספים?\n\n• {names}',
             args: {'count': plugins.length, 'names': names},
           ),
     subtitle: context.settingsText(
@@ -89,22 +71,13 @@ Future<bool> showDeletePluginsDialog(
     confirmText: context.settingsText('מחק'),
   );
   if (confirmed != true) return false;
-  for (final p in plugins.where((p) => p.isDevelopment)) {
-    bloc.add(DetachDevelopmentPluginRequested(p.pluginId));
-  }
-  final installed = [
-    for (final p in plugins)
-      if (!p.isDevelopment) p,
-  ];
-  if (installed.isNotEmpty) {
-    bloc.add(
-      UninstallPluginsRequested(
-        installed,
-        deleteCorrectionDrafts: true,
-        onlyIfUnused: onlyIfUnused,
-      ),
-    );
-  }
+  bloc.add(
+    UninstallPluginsRequested(
+      plugins,
+      deleteCorrectionDrafts: true,
+      onlyIfUnused: onlyIfUnused,
+    ),
+  );
   return true;
 }
 

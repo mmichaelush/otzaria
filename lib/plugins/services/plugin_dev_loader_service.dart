@@ -9,6 +9,7 @@ import 'package:otzaria/plugins/models/installed_plugin.dart';
 import 'package:otzaria/plugins/models/plugin_manifest.dart';
 import 'package:otzaria/plugins/models/plugin_valid_permissions.dart';
 import 'package:otzaria/plugins/repository/plugin_registry_repository.dart';
+import 'package:otzaria/plugins/services/plugin_installation_lock.dart';
 import 'package:otzaria/plugins/services/plugin_manifest_validator.dart';
 import 'package:otzaria/plugins/services/plugin_extended_validator.dart';
 
@@ -147,9 +148,12 @@ class PluginDevLoaderService {
       existingPlugin,
       grantedPermissions,
     );
-    await _repository.saveDevelopmentPluginWithPermissions(
-      plugin,
-      permissions,
+    await PluginInstallationLock.run(
+      plugin.pluginId,
+      () => _repository.saveDevelopmentPluginWithPermissions(
+        plugin,
+        permissions,
+      ),
     );
   }
 
@@ -250,9 +254,12 @@ class PluginDevLoaderService {
       existingPlugin,
       grantedPermissions,
     );
-    await _repository.saveDevelopmentPluginWithPermissions(
-      plugin,
-      permissions,
+    await PluginInstallationLock.run(
+      plugin.pluginId,
+      () => _repository.saveDevelopmentPluginWithPermissions(
+        plugin,
+        permissions,
+      ),
     );
   }
 

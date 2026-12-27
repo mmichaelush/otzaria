@@ -853,6 +853,19 @@ class PluginSystemDatabase {
     } catch (_) {}
   }
 
+  static const _selectInstallations = '''
+      SELECT p.*,
+        COALESCE((
+          SELECT granted FROM plugin_permission_grant
+          WHERE plugin_id = p.plugin_id AND permission = 'network.access'
+        ), 0) AS network_access_granted,
+        COALESCE((
+          SELECT granted FROM plugin_permission_grant
+          WHERE plugin_id = p.plugin_id AND permission = 'app.run_on_startup'
+        ), 0) AS run_on_startup_granted
+      FROM plugin_installation p
+    ''';
+
   List<InstalledPlugin> _selectInstalledPlugins(Database db) {
     // total_changes כולל גם כתיבות שבסוף בוטלו.
     final version = db.autocommit
@@ -871,18 +884,7 @@ class PluginSystemDatabase {
             dataVersion == version['v']) {
       return _copyInstalledPlugins(plugins);
     }
-    final maps = db.select('''
-      SELECT p.*,
-        COALESCE((
-          SELECT granted FROM plugin_permission_grant
-          WHERE plugin_id = p.plugin_id AND permission = 'network.access'
-        ), 0) AS network_access_granted,
-        COALESCE((
-          SELECT granted FROM plugin_permission_grant
-          WHERE plugin_id = p.plugin_id AND permission = 'app.run_on_startup'
-        ), 0) AS run_on_startup_granted
-      FROM plugin_installation p
-    ''').toMapList();
+    final maps = db.select(_selectInstallations).toMapList();
     final plugins = maps.map(InstalledPlugin.fromDbMap).toList();
     if (version == null) return plugins;
 
@@ -927,7 +929,7 @@ class PluginSystemDatabase {
   Future<InstalledPlugin?> getInstalledPlugin(String pluginId) async {
     final db = await database;
     final maps = db.select(
-      'SELECT * FROM plugin_installation WHERE plugin_id = ?',
+      '$_selectInstallations WHERE p.plugin_id = ?',
       [pluginId],
     ).toMapList();
     if (maps.isEmpty) return null;
@@ -1101,11 +1103,53 @@ class PluginSystemDatabase {
 
   /// המחיקות עוברות בתור הכתיבה, באותה טרנזקציה, ב-isolate (#5869).
   Future<void> deletePlugin(String pluginId) => _enqueueTransaction([
-    ('DELETE FROM plugin_group_member WHERE plugin_id = ?', [pluginId]),
     ('DELETE FROM plugin_installation WHERE plugin_id = ?', [pluginId]),
+    ..._pluginDependentDeletes(pluginId),
+  ]);
+
+  /// כל מה ששייך לתוסף מלבד רשומת ההתקנה עצמה.
+  static List<(String, List<Object?>)> _pluginDependentDeletes(
+    String pluginId,
+  ) => [
+    ('DELETE FROM plugin_group_member WHERE plugin_id = ?', [pluginId]),
     ('DELETE FROM plugin_permission_grant WHERE plugin_id = ?', [pluginId]),
     ..._pluginDataDeletes(pluginId),
-  ]);
+  ];
+
+  /// מוחק את [approved] רק אם ההתקנה, ההפעלה והרשאת הרקע עדיין כפי שנקראו.
+  /// הבדיקה והמחיקה באותה טרנזקציה, ולכן גם שדרוג שהסתיים בינתיים נשאר עם
+  /// נתוניו. מחזיר האם התוסף נמחק.
+  Future<bool> deletePluginIfUnchanged(InstalledPlugin approved) async {
+    final id = approved.pluginId;
+    const removed =
+        ' AND NOT EXISTS '
+        '(SELECT 1 FROM plugin_installation WHERE plugin_id = ?)';
+    await _enqueueTransaction([
+      (
+        '''
+        DELETE FROM plugin_installation
+        WHERE plugin_id = ? AND install_path = ? AND installed_at = ?
+          AND updated_at = ? AND enabled = ?
+          AND COALESCE((
+            SELECT granted FROM plugin_permission_grant
+            WHERE plugin_id = ? AND permission = 'app.run_on_startup'
+          ), 0) = ?
+        ''',
+        [
+          id,
+          approved.installPath,
+          approved.installedAt.toIso8601String(),
+          approved.updatedAt.toIso8601String(),
+          approved.savedEnabled ? 1 : 0,
+          id,
+          approved.runOnStartupGranted ? 1 : 0,
+        ],
+      ),
+      for (final (sql, args) in _pluginDependentDeletes(id))
+        ('$sql$removed', [...args, id]),
+    ]);
+    return await getInstalledPlugin(id) == null;
+  }
 
   /// מוחק את כל הנתונים שהתוסף אגר (KV, רשומות שפורסמו כגון אירועי לוח, לוג),
   /// בלי לגעת ברישום ההתקנה ובהרשאות שהמשתמש אישר.
@@ -1126,18 +1170,15 @@ class PluginSystemDatabase {
     ('DELETE FROM plugin_runtime_log WHERE plugin_id = ?', [pluginId]),
   ];
 
+  // אין עדכון של updated_at בהעדפות התצוגה: הן אינן שינוי של ההתקנה.
   Future<void> updatePluginShowInTools(
     String pluginId,
     bool showInTools,
   ) async {
     final db = await database;
     db.execute(
-      'UPDATE plugin_installation SET hidden_from_tools = ?, updated_at = ? WHERE plugin_id = ?',
-      [
-        showInTools ? 0 : 1,
-        DateTime.now().toIso8601String(),
-        pluginId,
-      ],
+      'UPDATE plugin_installation SET hidden_from_tools = ? WHERE plugin_id = ?',
+      [showInTools ? 0 : 1, pluginId],
     );
   }
 
@@ -1147,12 +1188,8 @@ class PluginSystemDatabase {
   ) async {
     final db = await database;
     db.execute(
-      'UPDATE plugin_installation SET pinned_to_nav_rail = ?, updated_at = ? WHERE plugin_id = ?',
-      [
-        pinnedToNavRail ? 1 : 0,
-        DateTime.now().toIso8601String(),
-        pluginId,
-      ],
+      'UPDATE plugin_installation SET pinned_to_nav_rail = ? WHERE plugin_id = ?',
+      [pinnedToNavRail ? 1 : 0, pluginId],
     );
   }
 

@@ -210,7 +210,7 @@ void main() {
     ]);
   });
 
-  testWidgets('מקלדת: Escape דוחה, ו-Enter מבקש להסיר', (tester) async {
+  testWidgets('מקלדת: Escape ו-Enter דוחים ואינם מסירים', (tester) async {
     var results = await open(tester, two);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -219,7 +219,8 @@ void main() {
     results = await open(tester, two);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(results, [UnusedPluginsChoice.removed]);
+    expect(results, [UnusedPluginsChoice.later]);
+    expect(removals, isEmpty);
   });
 
   testWidgets('נגישות: גודל מטרה, תוויות וניגודיות', (tester) async {

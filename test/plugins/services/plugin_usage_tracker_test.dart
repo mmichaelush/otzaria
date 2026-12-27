@@ -207,12 +207,11 @@ void main() {
   });
 
   group('הרחבות שאי אפשר לקבוע שאינן בשימוש', () {
-    test('הרשאת רקע פעילה בלי תרומות מוצהרות', () {
+    test('הרשאת רקע לבדה אינה מפעילה דבר, ולכן אינה מונעת המלצה', () {
       expect(
         isPluginUseMeasurable(usagePlugin('ext', runOnStartup: true)),
-        isFalse,
+        isTrue,
       );
-      expect(isPluginUseMeasurable(usagePlugin('ext')), isTrue);
     });
 
     test('תוכן שמוצג מעצמו: לוח שנה, התראות וספרים בספרייה', () {
@@ -227,7 +226,9 @@ void main() {
     });
 
     test('אינן מסומנות ואינן בהודעה גם אחרי תקופה ארוכה', () {
-      h.plugins = [usagePlugin('ext', runOnStartup: true)];
+      h.plugins = [
+        usagePlugin('ext', permissions: ['published_data.write']),
+      ];
       h.useAppFor(90);
       expect(h.unused, isEmpty);
       expect(h.due, isEmpty);
