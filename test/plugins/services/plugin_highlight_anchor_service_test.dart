@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:otzaria/plugins/models/plugin_reader_selection.dart';
 import 'package:otzaria/plugins/models/text_source_map.dart';
 import 'package:otzaria/plugins/services/plugin_highlight_anchor_service.dart';
+import 'package:otzaria/plugins/services/reader_selection_service.dart';
 
 void main() {
   const service = PluginHighlightAnchorService();
@@ -84,6 +85,27 @@ void main() {
     expect(result.status, 'active');
     expect(result.strategy, 'unique-normalized-text');
     expect(result.range?.exactText, 'שלום');
+  });
+
+  test('a mark survives a nikud change under the strict profile', () {
+    final result = service.resolve(
+      anchor: _anchor('תנו רבנן שָׁלוֹם רב לאוהבי תורתך', 'שָׁלוֹם'),
+      sourceText: 'שנינו: תנו רבנן שלום רב לאוהבי תורתך',
+    );
+
+    expect(result.status, 'active');
+    expect(result.strategy, 'letters-and-context');
+    expect(result.range?.exactText, 'שלום');
+  });
+
+  test('a marked word is not the same letters inside a longer word', () {
+    final result = service.resolve(
+      anchor: _anchor('שנו חכמים כל ישראל', 'כל'),
+      sourceText: 'שנו חכמים כלי ישראל',
+    );
+
+    expect(result.status, isNot('active'));
+    expect(result.range, isNull);
   });
 
   test('marks missing text as failed_to_anchor', () {
@@ -239,6 +261,26 @@ void main() {
       }
     },
   );
+
+  test('אותה מילה בטקסט אחר אינה ההדגשה, גם באותו מקום או באותו מספר מופע', () {
+    PluginTextRangeAnchor anchor(String source, int start, int end) =>
+        const ReaderSelectionService().buildRangeAnchor(
+          text: source,
+          startGrapheme: start,
+          endGrapheme: end,
+          layer: 'source',
+          sourceTextHash: _hash(source),
+        )!;
+    const source = 'אמר רבי יוחנן אמר רב הלכה';
+    for (final (range, now) in [
+      (anchor(source, 14, 17), 'אמר רבי יוחנן ורב כתב כך'),
+      (anchor(source, 0, 3), 'אמר אביי איסורא איכא'),
+    ]) {
+      final result = service.resolve(anchor: range, sourceText: now);
+      expect(result.status, 'stale', reason: now);
+      expect(result.range, isNull);
+    }
+  });
 }
 
 PluginTextRangeAnchor _anchor(

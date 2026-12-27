@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:characters/characters.dart';
 import 'package:crypto/crypto.dart';
+import 'package:otzaria/book_common/text_anchor/anchor_matcher.dart';
+import 'package:otzaria/book_common/text_anchor/range_anchor_locator.dart';
 import 'package:otzaria/plugins/models/plugin_reader_selection.dart';
 import 'package:otzaria/plugins/models/plugin_text_normalization.dart';
 import 'package:otzaria/plugins/models/text_source_map.dart';
@@ -46,7 +48,13 @@ class PluginHighlightAnchorService {
     final sourceHash = _hash(sourceText);
     final originalStart = anchor.start.grapheme;
     final originalEnd = originalStart + exact.length;
-    if (_matches(source, exact, originalStart)) {
+    final query = rangeAnchorQuery(anchor);
+    final onBoundaries = _wordBoundaries(query, sourceText);
+    // כשנשמר מספיק הקשר הוא מכריע: מופע במקום השמור או לפי מספרו הוא ניחוש.
+    final contextDecides = query.contextLength >= anchorContextNeeded;
+    if (_matches(source, exact, originalStart) &&
+        (anchor.sourceTextHash == sourceHash ||
+            !contextDecides && onBoundaries(originalStart, originalEnd))) {
       return PluginHighlightAnchorResult(
         status: 'active',
         range: _rebuildAnchor(
@@ -63,7 +71,51 @@ class PluginHighlightAnchorService {
       );
     }
 
-    final exactCandidates = findGraphemeOccurrences(source, exact);
+    final exactCandidates = [
+      for (final start in findGraphemeOccurrences(source, exact))
+        if (onBoundaries(start, start + exact.length)) start,
+    ];
+    // אותן אותיות באותו הקשר הן הטקסט שסומן, גם כשהניקוד או הפיסוק השתנו.
+    final location = locateRangeAnchor(anchor, sourceText);
+    final located = location.range;
+    if (located != null) {
+      final start = located.start.grapheme;
+      final exactMatch = exactCandidates.contains(start);
+      final normalizedMatch =
+          !exactMatch &&
+          _findNormalizedCandidates(anchor, sourceText).singleOrNull?.$1 ==
+              start;
+      return PluginHighlightAnchorResult(
+        status: 'active',
+        range: _rebuildAnchor(
+          anchor: anchor,
+          source: source,
+          start: start,
+          end: located.end.grapheme,
+          sourceHash: sourceHash,
+        ),
+        strategy: normalizedMatch
+            ? 'unique-normalized-text'
+            : !exactMatch
+            ? 'letters-and-context'
+            : exactCandidates.length == 1
+            ? 'unique-exact-text'
+            : 'context-or-occurrence',
+        confidence: normalizedMatch
+            ? 0.75
+            : exactCandidates.length == 1
+            ? 0.95
+            : 0.85,
+      );
+    }
+    if (contextDecides && location.status == AnchorMatchStatus.uncertain) {
+      return const PluginHighlightAnchorResult(
+        status: 'stale',
+        range: null,
+        strategy: 'context-changed',
+        confidence: 0.5,
+      );
+    }
     if (exactCandidates.isNotEmpty) {
       final selected = _selectCandidate(
         candidates: exactCandidates,
@@ -97,8 +149,9 @@ class PluginHighlightAnchorService {
     }
 
     final normalized = _findNormalizedCandidates(anchor, sourceText);
-    if (normalized.length == 1) {
-      final candidate = normalized.single;
+    final whole = normalized.where((c) => onBoundaries(c.$1, c.$2)).toList();
+    if (whole.length == 1) {
+      final candidate = whole.single;
       return PluginHighlightAnchorResult(
         status: 'active',
         range: _rebuildAnchor(
@@ -126,6 +179,22 @@ class PluginHighlightAnchorService {
       strategy: 'text-not-found',
       confidence: 0,
     );
+  }
+
+  /// מילה שסומנה אינה אותן אותיות בתוך מילה אחרת.
+  bool Function(int start, int end) _wordBoundaries(
+    AnchorQuery query,
+    String sourceText,
+  ) {
+    final letters = RangeAnchorText.of(sourceText).letters;
+    bool startsWord(int grapheme) {
+      final index = letters.indexAt(grapheme);
+      return index >= letters.length || letters.startsWord[index];
+    }
+
+    return (start, end) =>
+        (!query.startsWord || startsWord(start)) &&
+        (!query.endsWord || startsWord(end));
   }
 
   int? _selectCandidate({
