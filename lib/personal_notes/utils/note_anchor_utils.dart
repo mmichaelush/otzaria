@@ -9,6 +9,11 @@
 /// 3. להזריק תגיות עיטוף ל-HTML בטווחים שנמצאו ([wrapHtmlRanges]).
 library;
 
+import 'dart:math';
+
+import 'package:otzaria/book_common/text_anchor/anchor_letters.dart';
+import 'package:otzaria/book_common/text_anchor/anchor_matcher.dart';
+import 'package:otzaria/personal_notes/models/personal_note.dart';
 import 'package:otzaria/personal_notes/utils/note_text_utils.dart';
 import 'package:otzaria/utils/text/text_manipulation.dart' as text_utils;
 
@@ -31,10 +36,6 @@ bool _isDiacritic(int code) =>
 
 bool _isHebrewSpacingPunctuation(int code) =>
     code == 0x05BE || code == 0x05C0 || code == 0x05C3 || code == 0x05C6;
-
-final _punctuation = RegExp('[!"\',\\-.:;?\u05F3\u05F4\u2013\u2014]');
-String _withoutPunctuation(String? s) =>
-    s == null ? '' : s.replaceAll(_punctuation, '');
 
 final _htmlEntity = RegExp(
   r'&(?:#[0-9]+|#x[0-9a-f]+|[a-z]+);',
@@ -72,6 +73,7 @@ LineProjection projectLine(
   bool omitInjectedAnchorMarkers = false,
   bool plainText = false,
   bool joinAtPunctuation = false,
+  bool omitInvisible = false,
 }) {
   final buffer = StringBuffer();
   final rawIndex = <int>[];
@@ -101,6 +103,11 @@ LineProjection projectLine(
   }
 
   void appendCode(int code, int rawOffset) {
+    // תו שקוף אינו נראה למשתמש, ולכן אינו חלק מהטקסט שנבחר.
+    if (omitInvisible &&
+        (code == 0xAD || text_utils.isSearchInvisibleUnit(code))) {
+      return;
+    }
     if (!keepPunctuation && !joinAtPunctuation) {
       if (text_utils.isRemovablePunctuationUnit(code)) {
         punctuationRawStart ??= rawOffset;
@@ -186,6 +193,7 @@ LineProjection projectLine(
 String normalizeAnchorText(String text) => projectLine(
   removeHebrewDiacritics(text),
   plainText: true,
+  omitInvisible: true,
 ).normalized.trim();
 
 /// בחירה של סימני פיסוק בלבד (למשל `:`), שמעוגנת לפי הפיסוק עצמו.
@@ -352,12 +360,12 @@ int _rawToNormalizedIndex(LineProjection p, int rawHint) {
   return low;
 }
 
-/// מאתר את טווח הביטוי בשורה הגולמית.
+/// מאתר את טווח הביטוי בשורה הגולמית, או null כשהוא אינו שם בוודאות.
 ///
-/// [anchorText] הוא הטקסט המנורמל שנבחר. [prefix]/[suffix] הם הקשר מנורמל
-/// לבחירת המופע הנכון. [hintStart] נמדד ב-[hintSourceLine] אם סופקה.
+/// [hintStart] נמדד ב-[hintSourceLine] אם סופקה, ואז האיתור הוא בה, והתוצאה
+/// היא המקום המקביל ב-[rawLine].
 /// [plainText] — [rawLine] הוא טקסט בלי HTML, והטווח נמדד בו.
-/// [requirePunctuationContext] מאמת עיגון מחדש רק בהקשר זהה וחד-משמעי.
+/// [requirePunctuationContext] מאמת עיגון מחדש של פיסוק בלבד בהקשר זהה.
 NoteAnchorRange? locateAnchor({
   required String rawLine,
   required String anchorText,
@@ -368,92 +376,186 @@ NoteAnchorRange? locateAnchor({
   bool plainText = false,
   bool requirePunctuationContext = false,
 }) {
-  final normalized = normalizeAnchorText(anchorText);
-  final punctuationOnly =
-      normalized.isEmpty && _containsAnchorPunctuation(anchorText);
-  final needle = punctuationOnly
-      ? _projectPunctuationAnchor(anchorText)
-      : normalized;
+  final query = _wordsQuery(anchorText, prefix, suffix);
+  if (query.needle.isEmpty) {
+    return _projectPunctuationAnchor(anchorText).isNotEmpty
+        ? _locatePunctuation(
+            rawLine: rawLine,
+            anchorText: anchorText,
+            prefix: prefix,
+            suffix: suffix,
+            hintStart: hintStart,
+            hintSourceLine: hintSourceLine,
+            plainText: plainText,
+            requireContext: requirePunctuationContext,
+          )
+        : null;
+  }
+  final source = hintSourceLine ?? rawLine;
+  final letters = AnchorLetters.ofHtml(
+    source,
+    plainText: plainText && hintSourceLine == null,
+  );
+  ({AnchorLetters letters, AnchorCandidate match})? find(
+    AnchorLetters letters,
+  ) {
+    final candidates = anchorCandidates(letters, query);
+    final at = hintStart == null ? -1 : letters.indexAt(hintStart);
+    final match = matchAnchor(
+      letters,
+      query,
+      candidates: candidates,
+      expectedAt:
+          at >= 0 && at < letters.length && letters.starts[at] == hintStart
+          ? at
+          // רשומה ישנה בלי מקום ובלי הקשר מצביעה על המופע הראשון.
+          : hintStart == null && prefix == null && suffix == null
+          ? candidates.firstOrNull?.first
+          : null,
+    ).match;
+    return match == null ? null : (letters: letters, match: match);
+  }
+
+  // בחירה שעברה מעל הערה מוטמעת נשמרה בלי גוף ההערה, שאינו מוצג בשורה.
+  final shown = plainText ? letters : letters.withoutInlineNotes(source);
+  final found =
+      find(letters) ?? (identical(shown, letters) ? null : find(shown));
+  if (found == null) return null;
+  final first = found.match.first, last = found.match.last;
+  if (source == rawLine) {
+    return NoteAnchorRange(
+      found.letters.starts[first],
+      found.letters.ends[last - 1],
+    );
+  }
+  final target = AnchorLetters.ofHtml(
+    rawLine,
+    plainText: plainText,
+    injected: false,
+  );
+  final place = target.locateFrom(found.letters, first, last);
+  return place == null
+      ? null
+      : NoteAnchorRange(
+          target.starts[place.first],
+          target.ends[place.last - 1],
+        );
+}
+
+/// המילים של [note] בשורת הספר [rawLine], או null כשאינן שם בוודאות.
+NoteAnchorRange? locateNoteWords(PersonalNote note, String rawLine) =>
+    note.isWordAnchored
+    ? locateAnchor(
+        rawLine: rawLine,
+        anchorText: note.anchorText!,
+        prefix: note.anchorPrefix,
+        suffix: note.anchorSuffix,
+        hintStart: note.anchorStart,
+        requirePunctuationContext: true,
+      )
+    : null;
+
+/// המילים של [note] כחיפוש לפי אותיות; null להערת שורה ולעוגן של פיסוק.
+AnchorQuery? noteWordsQuery(PersonalNote note) {
+  final text = note.anchorText;
+  if (text == null) return null;
+  final query = _wordsQuery(text, note.anchorPrefix, note.anchorSuffix);
+  return query.needle.isEmpty ? null : query;
+}
+
+AnchorQuery _wordsQuery(String text, String? prefix, String? suffix) =>
+    AnchorQuery(
+      before: prefix ?? '',
+      text: text,
+      after: suffix ?? '',
+      // הקשר ריק, בשונה מהקשר שלא נשמר: הביטוי נגע בקצה השורה.
+      atStart: prefix != null,
+      atEnd: suffix != null,
+    );
+
+/// עוגן של פיסוק בלבד, שמאותר לפי הסימנים עצמם וההקשר שלהם.
+NoteAnchorRange? _locatePunctuation({
+  required String rawLine,
+  required String anchorText,
+  required String? prefix,
+  required String? suffix,
+  required int? hintStart,
+  required String? hintSourceLine,
+  required bool plainText,
+  required bool requireContext,
+}) {
+  final needle = _projectPunctuationAnchor(anchorText);
   if (needle.isEmpty) return null;
+  final before = prefix ?? '', after = suffix ?? '';
+  final p = projectLine(
+    rawLine,
+    omitInjectedAnchorMarkers: hintSourceLine != null,
+    keepPunctuation: true,
+    keepHebrewPunctuation: true,
+    plainText: plainText,
+  );
+
+  int? rawHint;
+  if (hintStart != null) {
+    if (hintSourceLine == null || hintSourceLine == rawLine) {
+      rawHint = hintStart;
+    } else {
+      final source = projectLine(
+        hintSourceLine,
+        keepPunctuation: true,
+        keepHebrewPunctuation: true,
+      );
+      final offset = p.normalized.indexOf(source.normalized);
+      if (source.normalized.isNotEmpty && offset >= 0) {
+        rawHint = p.rawIndex[offset + _rawToNormalizedIndex(source, hintStart)];
+      }
+    }
+  }
 
   NoteAnchorRange? best;
   var bestScore = -1;
   var bestDistance = double.infinity;
   var ambiguous = false;
-  final exactContext = punctuationOnly && requirePunctuationContext;
-  final before = punctuationOnly ? (prefix ?? '') : _withoutPunctuation(prefix);
-  final after = punctuationOnly ? (suffix ?? '') : _withoutPunctuation(suffix);
-  for (final joinAtPunctuation in punctuationOnly ? [false] : [false, true]) {
-    final p = projectLine(
+  for (final start in _allOccurrences(
+    p.normalized,
+    needle,
+    allowOverlap: true,
+  )) {
+    final end = start + needle.length;
+    final rawStart = p.rawIndex[start];
+    final rawEnd = _rawEnd(
+      p,
       rawLine,
-      omitInjectedAnchorMarkers: hintSourceLine != null,
-      joinAtPunctuation: joinAtPunctuation,
-      keepPunctuation: punctuationOnly,
-      keepHebrewPunctuation: punctuationOnly,
+      end,
       plainText: plainText,
+      keepHebrewPunctuation: true,
     );
-    final occurrences = _allOccurrences(
-      p.normalized,
-      needle,
-      allowOverlap: punctuationOnly,
-    );
-    if (occurrences.isEmpty) continue;
-
-    int? rawHint;
-    if (hintStart != null) {
-      if (hintSourceLine == null || hintSourceLine == rawLine) {
-        rawHint = hintStart;
-      } else {
-        final source = projectLine(
-          hintSourceLine,
-          joinAtPunctuation: joinAtPunctuation,
-          keepPunctuation: punctuationOnly,
-          keepHebrewPunctuation: punctuationOnly,
-        );
-        final offset = p.normalized.indexOf(source.normalized);
-        if (source.normalized.isNotEmpty && offset >= 0) {
-          rawHint =
-              p.rawIndex[offset + _rawToNormalizedIndex(source, hintStart)];
-        }
-      }
+    if (rawStart < 0 || rawEnd > rawLine.length || rawStart >= rawEnd) {
+      continue;
     }
-    for (final start in occurrences) {
-      final end = start + needle.length;
-      final rawStart = p.rawIndex[start];
-      final rawEnd = _rawEnd(
-        p,
-        rawLine,
-        end,
-        plainText: plainText,
-        keepHebrewPunctuation: punctuationOnly,
-      );
-      if (rawStart < 0 || rawEnd > rawLine.length || rawStart >= rawEnd) {
+    final score =
+        _contextScoreAt(p.normalized, start, before, before: true) +
+        _contextScoreAt(p.normalized, end, after, before: false);
+    final distance = rawHint == null ? 0 : (rawStart - rawHint).abs();
+    if (requireContext) {
+      if (score != before.length + after.length ||
+          (score == 0 && rawStart != rawHint)) {
         continue;
       }
-      final score =
-          _contextScoreAt(p.normalized, start, before, before: true) +
-          _contextScoreAt(p.normalized, end, after, before: false);
-      final distance = rawHint == null ? 0 : (rawStart - rawHint).abs();
-      if (exactContext) {
-        if (score != before.length + after.length ||
-            (score == 0 && rawStart != rawHint)) {
-          continue;
-        }
-        if (best != null && distance == bestDistance) {
-          ambiguous = true;
-          continue;
-        }
+      if (best != null && distance == bestDistance) {
+        ambiguous = true;
+        continue;
       }
-      if (score > bestScore ||
-          (score == bestScore && distance < bestDistance) ||
-          (score == bestScore &&
-              distance == bestDistance &&
-              (best == null || rawStart < best.start))) {
-        best = NoteAnchorRange(rawStart, rawEnd);
-        ambiguous = false;
-        bestScore = score;
-        bestDistance = distance.toDouble();
-      }
+    }
+    if (score > bestScore ||
+        (score == bestScore && distance < bestDistance) ||
+        (score == bestScore &&
+            distance == bestDistance &&
+            (best == null || rawStart < best.start))) {
+      best = NoteAnchorRange(rawStart, rawEnd);
+      ambiguous = false;
+      bestScore = score;
+      bestDistance = distance.toDouble();
     }
   }
   return ambiguous ? null : best;
@@ -486,17 +588,32 @@ ComputedAnchor? computeAnchorForSelection({
     rawLine,
     keepPunctuation: punctuationOnly,
     keepHebrewPunctuation: punctuationOnly,
+    omitInvisible: true,
   );
+  final exact =
+      punctuationOnly ||
+          occurrenceIndex != null ||
+          sourceSelectionOffset == null ||
+          sourceSelectionText == null
+      ? null
+      : _exactSourcePlace(
+          rawLine,
+          selectedText,
+          sourceSelectionText,
+          sourceSelectionOffset,
+        );
   final occurrences = _allOccurrences(
     p.normalized,
     needle,
     allowOverlap: punctuationOnly,
   );
-  if (occurrences.isEmpty) return null;
+  if (occurrences.isEmpty && exact == null) return null;
   if (occurrenceIndex != null &&
       (occurrenceIndex < 0 || occurrenceIndex >= occurrences.length)) {
     return null;
   }
+
+  if (exact != null) return _anchorAt(p, rawLine, exact.start, exact.end);
 
   int matchStart = occurrences.first;
   int? normalizedHint;
@@ -506,6 +623,7 @@ ComputedAnchor? computeAnchorForSelection({
       plainText: true,
       keepPunctuation: punctuationOnly,
       keepHebrewPunctuation: punctuationOnly,
+      omitInvisible: true,
     );
     final offset = p.normalized.indexOf(source.normalized);
     if (source.normalized.isNotEmpty && offset >= 0) {
@@ -548,14 +666,10 @@ ComputedAnchor? computeAnchorForSelection({
   if (occurrenceIndex != null) matchStart = occurrences[occurrenceIndex];
   final matchEnd = matchStart + needle.length;
 
-  final prefixStart = (matchStart - _kContextLength) < 0
-      ? 0
-      : matchStart - _kContextLength;
-  final suffixEnd = (matchEnd + _kContextLength) > p.normalized.length
-      ? p.normalized.length
-      : matchEnd + _kContextLength;
-
-  return ComputedAnchor(
+  return _computed(
+    p,
+    matchStart,
+    matchEnd,
     start: p.rawIndex[matchStart],
     end: _rawEnd(
       p,
@@ -563,9 +677,64 @@ ComputedAnchor? computeAnchorForSelection({
       matchEnd,
       keepHebrewPunctuation: punctuationOnly,
     ),
-    prefix: p.normalized.substring(prefixStart, matchStart),
-    suffix: p.normalized.substring(matchEnd, suffixEnd),
   );
+}
+
+ComputedAnchor _computed(
+  LineProjection p,
+  int from,
+  int to, {
+  required int start,
+  required int end,
+}) => ComputedAnchor(
+  start: start,
+  end: end,
+  prefix: p.normalized.substring(max(0, from - _kContextLength), from),
+  suffix: p.normalized.substring(
+    to,
+    min(to + _kContextLength, p.normalized.length),
+  ),
+);
+
+/// הבחירה [selectedText] שמתחילה ב-[offset] בטקסט המקור [sourceText] של
+/// [rawLine], כטווח בשורה הגולמית; null כשהיא אינה בדיוק שם.
+({int start, int end})? _exactSourcePlace(
+  String rawLine,
+  String selectedText,
+  String sourceText,
+  int offset,
+) {
+  final wanted = AnchorLetters.ofText(selectedText).keys;
+  final source = AnchorLetters.ofHtml(sourceText, plainText: true);
+  final raw = AnchorLetters.ofHtml(rawLine);
+  final at = source.indexAt(offset);
+  if (wanted.isEmpty ||
+      at + wanted.length > raw.length ||
+      raw.length != source.length) {
+    return null;
+  }
+  for (var i = 0; i < wanted.length; i++) {
+    if (raw.keys[at + i] != wanted[i]) return null;
+  }
+  return (start: raw.starts[at], end: raw.ends[at + wanted.length - 1]);
+}
+
+/// העוגן של הטווח הגולמי [start] עד [end], עם ההקשר שלו בהקרנה [p].
+ComputedAnchor? _anchorAt(
+  LineProjection p,
+  String rawLine,
+  int start,
+  int end,
+) {
+  final from = _rawToNormalizedIndex(p, start);
+  final to = _rawToNormalizedIndex(p, end);
+  if (from >= to) return null;
+  // הרווח שאחרי המילה האחרונה שייך להקשר.
+  var last = to;
+  while (last > from && p.normalized.codeUnitAt(last - 1) == 0x20) {
+    last--;
+  }
+  return _computed(p, from, last, start: start, end: end);
 }
 
 /// טווח עיטוף ב-HTML.

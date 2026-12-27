@@ -4159,6 +4159,7 @@ class _CombinedViewState extends State<CombinedView> {
     return buildAnnotatedLineHtml(
       rawLine: data,
       sourceLine: rawText,
+      sourceLines: [rawText],
       notesForLine: notesForLine,
       lineIndex0: lineIndex,
       underlineColor: Theme.of(context).colorScheme.primary,

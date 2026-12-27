@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:otzaria/personal_notes/models/personal_note.dart';
 import 'package:otzaria/personal_notes/services/personal_notes_service.dart';
 import 'package:otzaria/personal_notes/storage/personal_notes_database.dart';
+import 'package:otzaria/personal_notes/utils/note_anchor_utils.dart';
 import 'package:otzaria/plugins/services/reader_selection_service.dart';
 import 'package:otzaria/plugins/services/text_source_map_service.dart';
 import 'package:otzaria/utils/text/text_manipulation.dart';
@@ -197,6 +198,51 @@ void main() {
     expect(moved.id, note.id);
     expect(moved.status, PersonalNoteStatus.located);
     expect(moved.lineNumber, 2);
+  });
+
+  test('הערה שמילתה נמחקה נשארת בשורה, גם כשהמשפט מצוטט במקום רחוק', () async {
+    final database = _MemoryNotesDb();
+    final service = PersonalNotesService(database: database, random: Random(1));
+    const line = 'ועוד שם אמר רבא הלכה כרבי עקיבא מחבירו ולא מחביריו';
+    final filler = List.filled(20, 'שורה אחרת').join('\n');
+    await service.addNote(
+      bookId: 'ספר',
+      bookContent: '$line\n$filler\n$line',
+      lineNumber: 1,
+      content: 'הערה',
+      contentPlain: 'הערה',
+      contentFormat: PersonalNoteContentFormat.plain,
+      selectedText: 'רבא',
+    );
+    final note = (await service.loadNotes(
+      bookId: 'ספר',
+      bookContent: '${line.replaceFirst('רבא ', '')}\n$filler\n$line',
+    )).single;
+    expect(note.status, PersonalNoteStatus.located);
+    expect(note.lineNumber, 1);
+  });
+
+  test('הערה על סימן שאינו אות נמצאת במקומו', () async {
+    final service = PersonalNotesService(
+      database: _MemoryNotesDb(),
+      random: Random(1),
+    );
+    const line = 'דבר* אחר';
+    final added = (await service.addNote(
+      bookId: 'ספר',
+      bookContent: line,
+      lineNumber: 1,
+      content: 'הערה',
+      contentPlain: 'הערה',
+      contentFormat: PersonalNoteContentFormat.plain,
+      selectedText: '*',
+    )).single;
+    final range = locateNoteWords(added, line)!;
+    expect(line.substring(range.start, range.end), '*');
+    expect(
+      (await service.loadNotes(bookId: 'ספר', bookContent: line)).single.status,
+      PersonalNoteStatus.located,
+    );
   });
 
   test('הערה ישנה שסומנה כחסרה בגלל פיסוק חוזרת לשורה המקורית', () async {

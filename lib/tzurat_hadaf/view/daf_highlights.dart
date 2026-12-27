@@ -892,23 +892,10 @@ DafHighlightSpec dafHighlightSpecFor({
         if (note.pdfAnchor != null) continue;
         (int, int)? span;
         if (note.isWordAnchored && text.isNotEmpty) {
-          final found = locateAnchor(
-            rawLine: text,
-            anchorText: note.anchorText!,
-            prefix: note.anchorPrefix,
-            suffix: note.anchorSuffix,
-            hintStart: note.anchorStart,
-            hintSourceLine: text,
-            requirePunctuationContext:
-                (note.anchorPrefix?.isNotEmpty ?? false) ||
-                (note.anchorSuffix?.isNotEmpty ?? false),
-          );
-          if (found == null && isPunctuationOnlyAnchor(note.anchorText!)) {
-            continue;
-          }
-          if (found != null) {
-            span = DafLineWords.of(text).spanOfRaw(found.start, found.end);
-          }
+          final found = locateNoteWords(note, text);
+          // מילים שאינן עוד בשורה אינן מסומנות.
+          if (found == null) continue;
+          span = DafLineWords.of(text).spanOfRaw(found.start, found.end);
         }
         overlays.add(
           DafSourceMark(

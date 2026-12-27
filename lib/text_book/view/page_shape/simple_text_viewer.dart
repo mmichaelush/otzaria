@@ -4260,6 +4260,7 @@ class _SimpleTextViewerState extends State<SimpleTextViewer> {
     // סימוני הערות אישיות — אחרונים.
     return buildAnnotatedLineHtml(
       rawLine: data,
+      sourceLines: [rawText],
       sourceLine: rawText,
       notesForLine: notesForLine,
       lineIndex0: lineIndex,
