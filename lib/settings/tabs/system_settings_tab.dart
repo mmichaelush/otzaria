@@ -240,7 +240,7 @@ class SystemSettingsTab extends StatefulWidget {
     SettingsSearchEntry(
       id: 'system.advanced.backup.notes',
       title: 'גיבוי הערות אישיות',
-      subtitle: 'כל ההערות האישיות שלך',
+      subtitle: 'ההערות האישיות והסימונים במרקר',
       tab: SettingsTab.system,
       cardId: 'system.advanced',
       expandSection: 'backup.options.notes',
@@ -1109,6 +1109,11 @@ class _SystemSettingsTabState extends State<SystemSettingsTab> {
           '{count} הערות עודכנו לגרסה חדשה יותר',
           args: {'count': added.notesUpdated},
         ),
+      if (added.markerHighlights > 0)
+        context.settingsText(
+          '{count} סימונים במרקר',
+          args: {'count': added.markerHighlights},
+        ),
       if (added.history > 0)
         context.settingsText(
           '{count} רשומות היסטוריה',
@@ -1507,7 +1512,9 @@ class _SystemSettingsTabState extends State<SystemSettingsTab> {
                 searchSection: 'notes',
                 icon: FluentIcons.note_24_regular,
                 title: context.settingsText('הערות אישיות'),
-                subtitle: context.settingsText('כל ההערות האישיות שלך'),
+                subtitle: context.settingsText(
+                  'ההערות האישיות והסימונים במרקר',
+                ),
                 settingKey: SettingsRepository.keyBackupNotes,
                 state: state,
               ),
