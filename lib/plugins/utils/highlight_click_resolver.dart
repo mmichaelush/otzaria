@@ -1,13 +1,15 @@
 import 'package:characters/characters.dart';
 import 'package:flutter/rendering.dart';
+import 'package:otzaria/book_common/highlights/reader_highlights.dart';
 import 'package:otzaria/plugins/models/plugin_highlight.dart';
-import 'package:otzaria/plugins/services/plugin_highlight_registry.dart';
 import 'package:otzaria/plugins/services/text_source_map_service.dart';
 import 'package:otzaria/book_common/selection/selection_hit_test.dart';
 import 'package:otzaria/widgets/smart_text/render_settings.dart';
+import 'package:otzaria/widgets/smart_text/text_renderer_service.dart';
 
 /// מאתר את הדגשות התוספים שנקודת הלחיצה [globalPosition] נופלת עליהן
 /// בפסקה [sectionIndex]. מאפשר להציג "הסר סימון" גם ללא בחירה פעילה.
+/// [highlights] — כשהן כבר ממוקמות ב-[rawText], כמו בקטע של כמה שורות.
 List<PluginHighlight> resolveClickedHighlights({
   required RenderObject root,
   required Offset globalPosition,
@@ -17,11 +19,12 @@ List<PluginHighlight> resolveClickedHighlights({
   required RenderSettings settings,
   String? bookUid,
   TextRange? lineRange,
+  List<PluginHighlight>? highlights,
 }) {
-  final highlights = PluginHighlightRegistry.instance.getAllHighlights(
-    bookId: bookId,
-    sectionIndex: sectionIndex,
-    bookUid: bookUid,
+  highlights ??= ReaderHighlights.forSection(
+    (bookTitle: bookId, bookUid: bookUid, bookVersion: null),
+    sectionIndex,
+    sourceText: () => TextRendererService.stripHtml(rawText),
   );
   if (highlights.isEmpty) return const [];
 

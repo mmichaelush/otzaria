@@ -17,11 +17,14 @@ class PluginHighlightRevealService extends ChangeNotifier {
   PluginHighlight? get highlight => _highlight;
   String? get highlightId => _highlight?.highlightId;
 
-  /// ההדגשה שמובלטת, כשהיא של [book]: ספר אחר באותה כותרת (ספר אישי) אינו
-  /// נגלל אליה.
+  /// ההדגשה שמובלטת, כשהיא של [book]: ספר אחר באותה כותרת (ספר אישי, ה-PDF
+  /// של ספר טקסט) אינו נגלל אליה.
   PluginHighlight? highlightIn(Book book) {
     final highlight = _highlight;
-    if (highlight == null) return null;
+    if (highlight == null ||
+        (highlight.pageNumber != null) != (book is PdfBook)) {
+      return null;
+    }
     final uid = highlight.bookUid;
     final matches = uid == null
         ? highlight.bookId == book.title
