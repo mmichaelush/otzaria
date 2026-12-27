@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:otzaria/models/books.dart';
+import 'package:otzaria/plugins/models/plugin_book_identity.dart';
 import 'package:otzaria/plugins/models/plugin_highlight.dart';
 
 class PluginHighlightRevealService extends ChangeNotifier {
@@ -14,6 +16,18 @@ class PluginHighlightRevealService extends ChangeNotifier {
 
   PluginHighlight? get highlight => _highlight;
   String? get highlightId => _highlight?.highlightId;
+
+  /// ההדגשה שמובלטת, כשהיא של [book]: ספר אחר באותה כותרת (ספר אישי) אינו
+  /// נגלל אליה.
+  PluginHighlight? highlightIn(Book book) {
+    final highlight = _highlight;
+    if (highlight == null) return null;
+    final uid = highlight.bookUid;
+    final matches = uid == null
+        ? highlight.bookId == book.title
+        : uid == PluginBookIdentity.uidOf(book);
+    return matches ? highlight : null;
+  }
 
   void reveal(PluginHighlight highlight) {
     _clearTimer?.cancel();

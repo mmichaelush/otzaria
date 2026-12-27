@@ -1302,12 +1302,10 @@ class _CombinedViewState extends State<CombinedView> {
   }
 
   void _handlePluginHighlightReveal() {
-    final highlight = PluginHighlightRevealService.instance.highlight;
-    if (!mounted ||
-        highlight == null ||
-        highlight.bookId != widget.tab.book.title) {
-      return;
-    }
+    final highlight = PluginHighlightRevealService.instance.highlightIn(
+      widget.tab.book,
+    );
+    if (!mounted || highlight == null) return;
     final tab = widget.tab;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !identical(tab, widget.tab)) return;
