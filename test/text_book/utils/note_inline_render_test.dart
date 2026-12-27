@@ -331,7 +331,7 @@ void main() {
     expect(_maxAnchorDepthOfWellFormed(html), 1);
   });
 
-  test('ביטוי שלא נמצא נופל לסימון כל השורה', () {
+  test('ביטוי שאינו עוד בשורה אינו מסומן', () {
     const raw = 'אבג דהו זחט';
     final html = buildAnnotatedLineHtml(
       rawLine: raw,
@@ -339,8 +339,7 @@ void main() {
       lineIndex0: 2,
       underlineColor: color,
     );
-    expect(html.startsWith('<a href="otzaria://note?line=2&id=n1"'), isTrue);
-    expect(html.endsWith('</a>'), isTrue);
+    expect(html, raw);
   });
 
   test('טווח שחוצה גבול תגית מפוצל ולא יוצר HTML מוצלב (תרחיש שו"ע)', () {
