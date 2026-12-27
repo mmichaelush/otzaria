@@ -21,7 +21,7 @@ List<PluginHighlight> resolveClickedHighlights({
   TextRange? lineRange,
   List<PluginHighlight>? highlights,
 }) {
-  highlights ??= ReaderHighlights.forSection(
+  highlights ??= ReaderHighlights.pluginsInSection(
     (bookTitle: bookId, bookUid: bookUid, bookVersion: null),
     sectionIndex,
     sourceText: () => TextRendererService.stripHtml(rawText),
