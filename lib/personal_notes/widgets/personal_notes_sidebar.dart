@@ -290,13 +290,12 @@ class PersonalNotesSidebarState extends State<PersonalNotesSidebar>
     if (lineNumber == null || bookId == null) {
       throw StateError('מיקום ההערה אינו זמין');
     }
-    await _notesRepository.createNote(
+    await saveNewPersonalNote(
+      context,
+      result,
+      repository: _notesRepository,
       bookId: bookId,
       lineNumber: lineNumber,
-      content: result.content,
-      contentPlain: result.contentPlain,
-      contentFormat: result.contentFormat,
-      tags: result.tags,
       selectedText: request.newNoteSelectedText?.trim(),
       selectionColumn: request.newNoteSelectionColumn,
       sourceSelectedText: request.newNoteSourceSelectedText,

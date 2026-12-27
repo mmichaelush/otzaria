@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:otzaria/book_common/text_anchor/anchor_letters.dart';
 import 'package:otzaria/book_common/text_anchor/anchor_matcher.dart';
 
@@ -66,6 +68,27 @@ class AnchorParagraphs {
     }
     return low;
   }
+
+  /// כמה אותיות מההקשר של [query] תואמות בשורה [line], במקום הטוב ביותר שבה;
+  /// -1 כשהטקסט עצמו אינו שם.
+  int contextIn(int line, AnchorQuery query) => anchorCandidates(
+    letters(line),
+    query,
+  ).fold(-1, (best, c) => max(best, c.before + c.after));
+
+  /// השורות, מלבד [except], שבהן [query] כתוב עם [context] אותיות הקשר לפחות.
+  Iterable<int> linesFitting(
+    AnchorQuery query, {
+    required int context,
+    int? except,
+  }) => linesContaining(
+    // כל ההקשר הוא רצף אחד, וחיפוש שלו חוסך את בניית השורות שיש בהן רק המילה.
+    String.fromCharCodes([
+      if (context >= query.contextLength) ...query.before,
+      ...query.needle,
+      if (context >= query.contextLength) ...query.after,
+    ]),
+  ).where((line) => line != except && contextIn(line, query) >= context);
 
   /// השורה היחידה, מלבד [from], ש-[query] נמצא בה עם כל ההקשר: קודם בסביבה
   /// ואז, בלי [nearOnly], בכל הספר. null כשאין, או כשיש יותר מאחת.

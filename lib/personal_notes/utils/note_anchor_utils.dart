@@ -243,7 +243,9 @@ class ComputedAnchor {
   });
 }
 
-const int _kContextLength = 24;
+/// כמה תווי הקשר נשמרים בכל צד של עוגן, אלא אם נדרש יותר כדי להבדיל אותו
+/// ממקום אחר בספר.
+const int noteContextLength = 24;
 
 /// מאתר את כל המופעים. בפיסוק '::' יכול להתחיל גם באמצע מופע קודם.
 List<int> _allOccurrences(
@@ -376,7 +378,7 @@ NoteAnchorRange? locateAnchor({
   bool plainText = false,
   bool requirePunctuationContext = false,
 }) {
-  final query = _wordsQuery(anchorText, prefix, suffix);
+  final query = wordsQuery(anchorText, prefix, suffix);
   if (query.needle.isEmpty) {
     return _projectPunctuationAnchor(anchorText).isNotEmpty
         ? _locatePunctuation(
@@ -459,11 +461,12 @@ NoteAnchorRange? locateNoteWords(PersonalNote note, String rawLine) =>
 AnchorQuery? noteWordsQuery(PersonalNote note) {
   final text = note.anchorText;
   if (text == null) return null;
-  final query = _wordsQuery(text, note.anchorPrefix, note.anchorSuffix);
+  final query = wordsQuery(text, note.anchorPrefix, note.anchorSuffix);
   return query.needle.isEmpty ? null : query;
 }
 
-AnchorQuery _wordsQuery(String text, String? prefix, String? suffix) =>
+/// [text] עם ההקשר שנשמר לו, כחיפוש לפי אותיות.
+AnchorQuery wordsQuery(String text, String? prefix, String? suffix) =>
     AnchorQuery(
       before: prefix ?? '',
       text: text,
@@ -575,6 +578,7 @@ ComputedAnchor? computeAnchorForSelection({
   String? sourceSelectionText,
   bool punctuationHidden = false,
   int? occurrenceIndex,
+  int contextLength = noteContextLength,
 }) {
   final normalized = normalizeAnchorText(selectedText);
   final punctuationOnly =
@@ -613,7 +617,9 @@ ComputedAnchor? computeAnchorForSelection({
     return null;
   }
 
-  if (exact != null) return _anchorAt(p, rawLine, exact.start, exact.end);
+  if (exact != null) {
+    return _anchorAt(p, exact.start, exact.end, contextLength);
+  }
 
   int matchStart = occurrences.first;
   int? normalizedHint;
@@ -670,6 +676,7 @@ ComputedAnchor? computeAnchorForSelection({
     p,
     matchStart,
     matchEnd,
+    contextLength: contextLength,
     start: p.rawIndex[matchStart],
     end: _rawEnd(
       p,
@@ -684,15 +691,16 @@ ComputedAnchor _computed(
   LineProjection p,
   int from,
   int to, {
+  required int contextLength,
   required int start,
   required int end,
 }) => ComputedAnchor(
   start: start,
   end: end,
-  prefix: p.normalized.substring(max(0, from - _kContextLength), from),
+  prefix: p.normalized.substring(max(0, from - contextLength), from),
   suffix: p.normalized.substring(
     to,
-    min(to + _kContextLength, p.normalized.length),
+    min(to + contextLength, p.normalized.length),
   ),
 );
 
@@ -722,9 +730,9 @@ ComputedAnchor _computed(
 /// העוגן של הטווח הגולמי [start] עד [end], עם ההקשר שלו בהקרנה [p].
 ComputedAnchor? _anchorAt(
   LineProjection p,
-  String rawLine,
   int start,
   int end,
+  int contextLength,
 ) {
   final from = _rawToNormalizedIndex(p, start);
   final to = _rawToNormalizedIndex(p, end);
@@ -734,7 +742,14 @@ ComputedAnchor? _anchorAt(
   while (last > from && p.normalized.codeUnitAt(last - 1) == 0x20) {
     last--;
   }
-  return _computed(p, from, last, start: start, end: end);
+  return _computed(
+    p,
+    from,
+    last,
+    contextLength: contextLength,
+    start: start,
+    end: end,
+  );
 }
 
 /// טווח עיטוף ב-HTML.

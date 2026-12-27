@@ -334,4 +334,105 @@ void main() {
       expect(moved.lastKnownLineNumber, isNull);
     },
   );
+
+  test('אקראי: עדכון של ספר נוסחאי אינו מזיז הערה למילים אחרות', () async {
+    const heads = [
+      'וידבר יהוה אל משה לאמר דבר אל בני ישראל ואמרת אליהם',
+      'אמר רבי יוחנן משום רבי שמעון בן יוחאי',
+      'תנו רבנן שלשה דברים נאמרו',
+      'מתני כיצד מעברין את הערים',
+    ];
+    const words = [
+      'אדם',
+      'בהמה',
+      'כסף',
+      'זהב',
+      'שדה',
+      'כרם',
+      'בית',
+      'עיר',
+      'דרך',
+      'מים',
+      'לחם',
+      'יין',
+    ];
+    final random = Random(11);
+    var found = 0, waiting = 0, similar = 0;
+    for (var round = 0; round < 1500; round++) {
+      final book = [
+        for (var i = 0; i < 30; i++)
+          [
+            heads[random.nextInt(heads.length)],
+            for (var w = 0; w < 8; w++) words[random.nextInt(words.length)],
+            '$i',
+          ].join(' '),
+      ];
+      final at = random.nextInt(book.length);
+      final line = book[at].split(' ');
+      final from = random.nextInt(line.length - 2);
+      int offsetIn(List<String> line, int word) =>
+          line.take(word).fold(0, (sum, w) => sum + w.length + 1);
+      final selected = line.sublist(from, from + 1 + random.nextInt(2));
+      final database = _MemoryNotesDb();
+      final service = PersonalNotesService(database: database, random: random);
+      await service.addNote(
+        bookId: 'ספר',
+        bookContent: book.join('\n'),
+        lineNumber: at + 1,
+        content: 'הערה',
+        contentPlain: 'הערה',
+        contentFormat: PersonalNoteContentFormat.plain,
+        selectedText: selected.join(' '),
+        selectionColumn: offsetIn(line, from),
+        requireWordAnchor: true,
+      );
+
+      // שורות שנוספו, ולפעמים גם מילה שנוספה בשורה עצמה או שורה שנמחקה.
+      final added = [0, 1, 2, 7][random.nextInt(4)];
+      final edit = random.nextInt(3);
+      final wordAt = random.nextInt(from + 1);
+      final now = [...book];
+      if (edit == 1) now[at] = ([...line]..insert(wordAt, 'תוספת')).join(' ');
+      if (edit == 2) now.removeAt(at);
+      now.insertAll(random.nextInt(at + 1), [
+        for (var i = 0; i < added; i++) 'שורה חדשה לגמרי $i',
+      ]);
+      final note = (await service.loadNotes(
+        bookId: 'ספר',
+        bookContent: now.join('\n'),
+      )).single;
+      final reason = '$round: ${selected.join(' ')} | ${book[at]}';
+      expect(note.isWordAnchored, isTrue, reason: reason);
+      if (note.status == PersonalNoteStatus.missing) {
+        waiting++;
+        continue;
+      }
+      if (edit == 2) {
+        // השורה נמחקה, ובמקומה שורה שגם ההקשר שלה כמעט זהה.
+        similar++;
+        continue;
+      }
+      found++;
+      expect(note.lineNumber, at + 1 + added, reason: reason);
+      final drawn = locateAnchor(
+        rawLine: now[at + added],
+        anchorText: note.anchorText!,
+        prefix: note.anchorPrefix,
+        suffix: note.anchorSuffix,
+        hintStart: note.anchorStart,
+      );
+      // מילה שנוספה סמוך מדי: ההערה בשורה שלה, בלי קו.
+      if (drawn == null) continue;
+      expect(
+        drawn.start,
+        edit == 1
+            ? offsetIn([...line]..insert(wordAt, 'תוספת'), from + 1)
+            : offsetIn(line, from),
+        reason: reason,
+      );
+    }
+    expect(found, greaterThan(700));
+    expect(waiting, greaterThan(100));
+    expect(similar, lessThan(50));
+  });
 }

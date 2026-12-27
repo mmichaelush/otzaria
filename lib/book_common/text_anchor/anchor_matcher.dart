@@ -182,8 +182,13 @@ AnchorCandidate anchorContextAt(
 }
 
 /// הטקסט שסביב [query] עדיין ב-[text], והוא עצמו נערך: ההקשר משני הצדדים
-/// (או הצד שנשמר) כתוב פעם אחת, וביניהם לכל היותר טקסט באורך דומה.
-bool anchorSurroundingsIn(AnchorLetters text, AnchorQuery query) {
+/// (או הצד שנשמר) כתוב פעם אחת, וביניהם לכל היותר טקסט באורך דומה. [whole] —
+/// ההקשר כולו, ולא רק מה שסמוך.
+bool anchorSurroundingsIn(
+  AnchorLetters text,
+  AnchorQuery query, {
+  bool whole = false,
+}) {
   final before = query.before, after = query.after;
   if (query.contextLength == 0) return false;
   int tail(int end) {
@@ -206,8 +211,9 @@ bool anchorSurroundingsIn(AnchorLetters text, AnchorQuery query) {
     return n;
   }
 
-  final needBefore = min(anchorSideNeeded, before.length);
-  final needAfter = min(anchorSideNeeded, after.length);
+  final needed = whole ? query.contextLength : anchorSideNeeded;
+  final needBefore = min(needed, before.length);
+  final needAfter = min(needed, after.length);
   final gap = query.needle.length * 2 + anchorContextNeeded;
   final heads = [
     for (var i = 0; i <= text.length; i++)
