@@ -25,6 +25,58 @@ void main() {
     expect(map.mappings.single.sourceEnd.utf16, 4);
   });
 
+  group('הערה מוטמעת שאינה מוצגת בשורה', () {
+    const raw =
+        'אמר רבא<sup class="footnote-marker">1</sup>'
+        '<i class="footnote">כן הוא בכ"י</i> הלכה כך';
+    PluginTextSourceMap build(RenderSettings settings) => service.build(
+      bookId: 'book',
+      sectionIndex: 0,
+      rawText: raw,
+      settings: settings,
+    );
+    String source(PluginTextSourceMap map, String shown) {
+      final at = map.renderedText.indexOf(shown);
+      final start = map.renderedText.substring(0, at).characters.length;
+      return map.sourceText.characters
+          .getRange(
+            service.renderedBoundaryToSource(map, start, selectionStart: true),
+            service.renderedBoundaryToSource(
+              map,
+              start + shown.characters.length,
+            ),
+          )
+          .string;
+    }
+
+    test('גוף ההערה הוא מקטע נסתר אחד, במקומו', () {
+      final map = build(const RenderSettings(formatParentheses: false));
+      final hidden = map.mappings.where(
+        (s) => s.kind == PluginTextSourceMapKind.hidden,
+      );
+      expect(hidden, hasLength(1));
+      expect(
+        map.sourceText.substring(
+          hidden.single.sourceStart.utf16,
+          hidden.single.sourceEnd.utf16,
+        ),
+        'כן הוא בכ"י',
+      );
+    });
+
+    test('מילה לפני ההערה ואחריה ממופה למילה עצמה', () {
+      for (final settings in const [
+        RenderSettings(),
+        RenderSettings(removePunctuation: true),
+        RenderSettings(hideNoteMarkers: true),
+      ]) {
+        final map = build(settings);
+        expect(source(map, 'רבא'), 'רבא');
+        expect(source(map, 'הלכה'), 'הלכה');
+      }
+    });
+  });
+
   test('ניקוד ורצפי אימוג׳י נשארים גרפמות שלמות במיפוי דו־כיווני', () {
     const raw = 'אָב👩‍👩‍👧‍👦🇮🇱גְד';
     final map = service.build(
