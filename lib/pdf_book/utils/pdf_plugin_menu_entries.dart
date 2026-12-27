@@ -66,8 +66,8 @@ List<AppContextMenuEntry> buildPdfPluginMenuEntries({
   ),
   menuContext: menuContext,
   book: pluginFilterBookOf(book),
-  resolveSelectedText: hasSelection && copyAllowed && loadedText == null
-      ? readSelectedText
+  resolveSelection: hasSelection && copyAllowed && loadedText == null
+      ? () async => {'text': await readSelectedText()}
       : null,
   records: records,
   selectionActionDispatcher: selectionActionDispatcher,
