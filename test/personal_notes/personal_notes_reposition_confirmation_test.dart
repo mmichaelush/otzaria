@@ -13,6 +13,12 @@ class _Database extends Fake implements PersonalNotesDatabase {
   Future<PersonalNote?> getNote(String id) async => note;
 
   @override
+  Future<void> updateNoteContent(PersonalNote note) => updateNote(note);
+
+  @override
+  Future<void> updateNotePlace(PersonalNote note) => updateNote(note);
+
+  @override
   Future<void> updateNote(PersonalNote value) async {
     updates++;
     note = value;

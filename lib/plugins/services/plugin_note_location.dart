@@ -42,7 +42,8 @@ Future<PluginNoteAnchor?> parsePluginNoteAnchor(
     return (
       text: text,
       offset: null,
-      occurrence: occurrence as int?,
+      // כמו שמתועד: בלי occurrence — המופע הראשון.
+      occurrence: occurrence as int? ?? 0,
       fromSource: false,
     );
   }
@@ -164,7 +165,7 @@ Map<String, dynamic> pluginNoteJson(PersonalNote note) => {
   'scope': note.scope.name,
   'status': note.status.name,
   'lineNumber': note.lineNumber,
-  'endLineNumber': note.endLineNumber,
+  'endLineNumber': note.lineSpan > 1 ? note.endLineNumber : null,
   'anchorText': note.anchorText,
   'content': note.content,
   'contentPlain': note.contentPlain,

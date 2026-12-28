@@ -437,6 +437,12 @@ class _MutationRefreshDatabase extends Fake implements PersonalNotesDatabase {
   }
 
   @override
+  Future<void> updateNoteContent(PersonalNote note) => updateNote(note);
+
+  @override
+  Future<void> updateNotePlace(PersonalNote note) => updateNote(note);
+
+  @override
   Future<void> updateNote(PersonalNote updated) async {
     final bookNotes = notes[updated.bookId]!;
     final index = bookNotes.indexWhere((note) => note.id == updated.id);
