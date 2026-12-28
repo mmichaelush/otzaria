@@ -13,6 +13,7 @@ import 'package:otzaria/text_book/utils/reader_paragraph_copy.dart';
 import 'package:otzaria/text_book/utils/reader_menu_entries.dart';
 import 'package:otzaria/text_book/utils/text_mark_selection.dart';
 import 'package:otzaria/text_book/utils/reader_plugin_menu_entries.dart';
+import 'package:otzaria/marker/view/reader/marker_reader_menu.dart';
 import 'package:otzaria/book_common/utils/commentators_menu.dart';
 import 'package:otzaria/book_common/utils/reader_context_menu.dart';
 import 'package:otzaria/text_display/view/copy_as_menu.dart';
@@ -1870,6 +1871,19 @@ class _CombinedViewState extends State<CombinedView> {
       lineEnd: _selectionLineEnd,
     );
 
+    final ReaderSelectionAnchor selectionAnchor = (
+      lineStart: _selectionLineStart,
+      lineEnd: _selectionLineEnd,
+      startColumn: source.column,
+      pointerColumn: SourceSelection.resolvePointerColumn(
+        _sourceSelection,
+        selectedText,
+        _selectionPointerColumn,
+        lineStart: _selectionLineStart,
+        pointerLineIndex: _selectionPointerLineIndex,
+      ),
+    );
+
     // נקבע עכשיו, כמו בהעתקה: עד הלחיצה הבחירה כבר עשויה להתאפס. שורות מקור
     // באותה פסקה ממוזגת מופרדות ברווח, ולכן הספירה לפי הטקסט לבדו חסרה.
     final shareSegmentCount = selectionSegmentCount(
@@ -1981,18 +1995,7 @@ class _CombinedViewState extends State<CombinedView> {
         paragraphIndex: paragraphIndex,
         hasSelection: menuSelection.hasOriginalText,
         selectedText: sourceText,
-        anchor: (
-          lineStart: _selectionLineStart,
-          lineEnd: _selectionLineEnd,
-          startColumn: source.column,
-          pointerColumn: SourceSelection.resolvePointerColumn(
-            _sourceSelection,
-            selectedText,
-            _selectionPointerColumn,
-            lineStart: _selectionLineStart,
-            pointerLineIndex: _selectionPointerLineIndex,
-          ),
-        ),
+        anchor: selectionAnchor,
         settings: () => _selectionRenderSettings(
           state,
           menuContext.read<SettingsBloc>().state,
@@ -2000,6 +2003,23 @@ class _CombinedViewState extends State<CombinedView> {
         tapPosition: tapPosition,
         menuContext: menuContext,
         lineRange: lineRange,
+      ),
+    )..insertMarker(
+      buildMarkerMenuEntries(
+        context: context,
+        root: context.findRenderObject(),
+        state: state,
+        lines: widget.data,
+        paragraphIndex: paragraphIndex,
+        selectedText: menuSelection.hasText ? sourceText : null,
+        anchor: selectionAnchor,
+        settings: () => _selectionRenderSettings(
+          state,
+          menuContext.read<SettingsBloc>().state,
+        ),
+        tapPosition: tapPosition,
+        lineRange: lineRange,
+        openNotes: widget.onOpenPersonalNotes,
       ),
     );
   }
