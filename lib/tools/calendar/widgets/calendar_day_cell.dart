@@ -675,10 +675,12 @@ class _HoverableDayCellState extends State<HoverableDayCell> {
         icon: const Icon(FluentIcons.add_24_regular, size: AppTokens.iconSM),
         onPressed: () => widget.onAdd(),
         style: IconButton.styleFrom(
-          minimumSize: const Size(24, 24),
+          // ריבוע של 24: visualDensity היה מנמיך אותו ל-16, כגובה האייקון.
+          minimumSize: const Size.square(24),
+          padding: EdgeInsets.zero,
           backgroundColor: cs.primaryContainer,
           foregroundColor: cs.onPrimaryContainer,
-          visualDensity: VisualDensity.compact,
+          visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: AppTokens.roundedShape,
         ),

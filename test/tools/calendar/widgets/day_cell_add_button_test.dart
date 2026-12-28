@@ -127,4 +127,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, 1);
   });
+
+  testWidgets('הכפתור ריבועי, והאייקון לא נוגע במסגרת', (tester) async {
+    await pumpCell(tester);
+    final button = tester.getRect(find.byType(IconButton));
+    final icon = tester.getRect(find.byType(Icon));
+    expect(button.size, const Size.square(24));
+    expect(icon.center, button.center);
+    expect(icon.top - button.top, greaterThanOrEqualTo(4));
+  });
 }
