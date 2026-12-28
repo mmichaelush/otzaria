@@ -1327,6 +1327,10 @@ class _ToolsLauncherPanelState extends State<ToolsLauncherPanel> {
       icon: OtzariaIcons.search_24_regular,
       hintText: widget.section == ToolsLauncherSection.extensions
           ? context.settingsText('חיפוש הרחבה')
+          // בחלונית שהצטמצמה הרמז המלא נחתך, והכותרת אומרת במה מחפשים.
+          : AppDensity.widthScaleOf(context) <
+                AppDensity.mediumWindowWidthFactor
+          ? context.settingsText('חיפוש...')
           : context.settingsText('חיפוש כלי או תוסף'),
       onChanged: _onQueryChanged,
       onClear: () => _onQueryChanged(''),
