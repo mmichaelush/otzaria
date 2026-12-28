@@ -97,6 +97,12 @@ import 'package:otzaria/text_book/view/page_shape/page_shape_screen.dart'
 import 'package:otzaria/text_book/view/page_shape/simple_text_viewer.dart';
 import 'package:otzaria/personal_notes/personal_notes_system.dart';
 import 'package:otzaria/personal_notes/utils/personal_note_source_selection.dart';
+import 'package:otzaria/marker/models/marker_book_uid.dart';
+import 'package:otzaria/marker/services/marker_reader_layer.dart';
+import 'package:otzaria/marker/services/marker_settings.dart';
+import 'package:otzaria/marker/view/reader/marker_reader_selection.dart';
+import 'package:otzaria/marker/view/reader/marker_toolbar_action.dart';
+import 'package:otzaria/text_book/view/selection/keyboard_selection_settings.dart';
 import 'package:otzaria/widgets/smart_text/render_settings.dart';
 import 'package:otzaria/shortcuts/keyboard_shortcuts.dart';
 import 'package:otzaria/shortcuts/shortcut_helper.dart';
@@ -322,6 +328,8 @@ class _TextBookViewerBlocState extends State<TextBookViewerBloc>
   @override
   void initState() {
     super.initState();
+    // סימוני המרקר נצבעים בקורא מכאן ואילך; הסימונים נטענים לפי ספר.
+    MarkerReaderLayer.ensureRegistered();
 
     // טעינת נתוני שמור וזכור ברקע כדי שהמצב יהיה נכון בפתיחת ספר
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1526,6 +1534,8 @@ class _TextBookViewerBlocState extends State<TextBookViewerBloc>
       listenable: Listenable.merge([
         readerPluginToolbarListenable(context),
         ?DafReaderCommands.forTab(widget.tab),
+        MarkerSettings.instance,
+        markerToolbarListenable(state.book.title),
       ]),
       builder: (context, _) => Consumer<ShamorZachorDataProvider>(
         builder: (context, _, _) => ResponsiveActionBar(
@@ -1691,6 +1701,12 @@ class _TextBookViewerBlocState extends State<TextBookViewerBloc>
         tooltip: 'חיפוש',
         onPressed: _openSearchFromToolbar,
         actionId: ToolbarActionId.search,
+      ),
+
+      ?buildMarkerToolbarAction(
+        bookTitle: state.book.title,
+        bookUid: markerBookUidOf(state.book),
+        compact: AppDensity.of(context).isCompact,
       ),
 
       // 5) Zoom In Button
@@ -3397,6 +3413,8 @@ bool _handleGlobalKeyEvent(
     return true;
   }
 
+  if (handleMarkerShortcut(context, event, state, withSelection)) return true;
+
   // דיווח על טעות בספר — רק כשיש טקסט מסומן או קטע נבחר, בדיוק כמו הפריט
   // בתפריט ההקשר (שאינו מוצג בספרי המשתמש).
   if (reportErrorShortcut.isNotEmpty &&
@@ -3813,21 +3831,7 @@ Future<void> _dispatchContextMenuShortcut({
     return;
   }
 
-  final renderSettings = RenderSettings.fromProfile(
-    state.bodyDisplayProfile,
-    searchText: state.searchText,
-    searchOptions: state.searchOptions,
-    alternativeWords: state.alternativeWords,
-    spacingValues: state.spacingValues,
-    isFuzzySearch: state.searchMode == SearchMode.fuzzy,
-    searchMode: state.searchMode,
-    searchDistance: state.searchDistance,
-    matchPolicy: state.matchPolicy,
-    fontSize: state.fontSize,
-    fontFamily: settingsState.fontFamily,
-    fontWeight: settingsState.fontBold ? FontWeight.bold : null,
-    lineHeight: settingsState.lineHeightForBook(state.lineHeight),
-  );
+  final renderSettings = keyboardSelectionRenderSettings(state, settingsState);
 
   final Map<String, dynamic> selection;
   if (selectedLineCount > 1 && fullContentLines != null) {
