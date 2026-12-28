@@ -17,11 +17,15 @@ class PluginHighlightRevealService extends ChangeNotifier {
   PluginHighlight? get highlight => _highlight;
   String? get highlightId => _highlight?.highlightId;
 
-  /// ההדגשה שמובלטת, כשהיא של [book]: ספר אחר באותה כותרת (ספר אישי) אינו
-  /// נגלל אליה. הדגשה ישנה בלי מזהה נושאת רק כותרת, שמזהה ספר רשמי בלבד.
+  /// ההדגשה שמובלטת, כשהיא של [book]: ספר אחר באותה כותרת (ספר אישי, ה-PDF
+  /// של ספר טקסט) אינו נגלל אליה. הדגשה ישנה בלי מזהה נושאת רק כותרת, שמזהה
+  /// ספר רשמי בלבד.
   PluginHighlight? highlightIn(Book book) {
     final highlight = _highlight;
-    if (highlight == null) return null;
+    if (highlight == null ||
+        (highlight.pageNumber != null) != (book is PdfBook)) {
+      return null;
+    }
     final uid = highlight.bookUid;
     final matches = uid == null
         ? highlight.bookId == book.title && book.source.isOfficial
