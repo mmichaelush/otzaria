@@ -314,6 +314,9 @@ class _ToolsLauncherPanelState extends State<ToolsLauncherPanel> {
   List<ToolCatalogEntry> _keyboardEntries = const [];
   int _keyboardColumns = 2;
 
+  /// מידות הרשת בפריסה האחרונה.
+  Size? _gridSize;
+
   /// הכלי שזז אחרון ומספר ההזזה — מריצים פעימת הדגשה על הקובייה שזזה.
   String? _movedToolId;
   int _moveNonce = 0;
@@ -1555,6 +1558,16 @@ class _ToolsLauncherPanelState extends State<ToolsLauncherPanel> {
       builder: (context, constraints) {
         final gridWidth = constraints.maxWidth - kToolGridScrollbarGutter;
         final columns = toolGridColumns(gridWidth);
+        // שינוי במידות הרשת מזיז את הקובייה המסומנת, וההיסט נשאר בפיקסלים: בלי
+        // חשיפה Enter היה מפעיל כלי שאינו נראה.
+        if (_gridSize != constraints.biggest) {
+          _gridSize = constraints.biggest;
+          if (_highlightedIndex >= 0) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              _revealHighlightedTile,
+            );
+          }
+        }
         _keyboardColumns = columns;
         final groups = groupToolEntries(entries, section: widget.section);
         final theme = Theme.of(context);
