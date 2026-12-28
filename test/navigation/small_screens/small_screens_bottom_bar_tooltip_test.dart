@@ -95,16 +95,20 @@ String _selectedLabel(WidgetTester tester) {
   return tester.widget<NavigationDestination>(destination).label;
 }
 
-/// הטולטיפים (הלא ריקים) שמוצגים ביעד [label].
-List<String> _tooltipsOf(WidgetTester tester, String label) => [
-  for (final tooltip in tester.widgetList<Tooltip>(
-    find.descendant(
-      of: _inBar(find.widgetWithText(NavigationDestination, label)),
-      matching: find.byType(Tooltip),
-    ),
-  ))
-    if (tooltip.message?.isNotEmpty ?? false) tooltip.message!,
-];
+/// הטולטיפים (הלא ריקים) שמוצגים ביעד [label]: בתוכו, או סביב כולו.
+List<String> _tooltipsOf(WidgetTester tester, String label) {
+  final destination = _inBar(find.widgetWithText(NavigationDestination, label));
+  final tooltips = [
+    find.descendant(of: destination, matching: find.byType(Tooltip)),
+    _inBar(find.ancestor(of: destination, matching: find.byType(Tooltip))),
+  ].expand((finder) => tester.widgetList<Tooltip>(finder));
+  return [
+    for (final tooltip in tooltips)
+      if (tooltip.message ?? tooltip.richMessage!.toPlainText() case final text
+          when text.isNotEmpty)
+        text,
+  ];
+}
 
 /// כמה פעמים [text] נקרא ביעד [label]: כל היעד הוא צומת סמנטיקה אחד.
 int _announcements(WidgetTester tester, String label, String text) {
@@ -124,7 +128,7 @@ void main() {
 
   testWidgets('מצומצם, בלי תוויות: שם וקיצור, גם ליעד הנבחר', (tester) async {
     await _pumpBar(tester, compact: true);
-    expect(_tooltipsOf(tester, 'איתור'), ['איתור ($_findShortcut)']);
+    expect(_tooltipsOf(tester, 'איתור'), ['איתור\n$_findShortcut']);
     // היעד הנבחר: גם לו אין תווית.
     final selected = _selectedLabel(tester);
     expect(_tooltipsOf(tester, selected).single, startsWith(selected));
@@ -173,7 +177,7 @@ void main() {
       tester.widget<NavigationBar>(find.byType(NavigationBar)).labelBehavior,
       NavigationDestinationLabelBehavior.onlyShowSelected,
     );
-    expect(_tooltipsOf(tester, 'Settings').single, startsWith('Settings ('));
+    expect(_tooltipsOf(tester, 'Settings').single, startsWith('Settings\n'));
     expect(_tooltipsOf(tester, _selectedLabel(tester)), isEmpty);
   });
 
