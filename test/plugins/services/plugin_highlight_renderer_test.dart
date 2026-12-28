@@ -305,6 +305,76 @@ void main() {
     expect(result.ranges.single.start, 1);
     expect(result.ranges.single.end, 3);
   });
+
+  test('הדגשות שוות בעדיפות ובזמן: אותה הדגשה למעלה בכל סדר טעינה', () {
+    final marks = [
+      for (var i = 0; i < 40; i++)
+        _highlight(
+          id: 'h${100 + i}',
+          start: 0,
+          end: 3,
+          exactText: 'אמר',
+          color: '#0000${(16 + i).toRadixString(16)}',
+        ),
+    ];
+    String render(List<PluginHighlight> highlights) => renderer.apply(
+      bookId: 'book',
+      sectionIndex: 0,
+      rawText: 'אמר רבא',
+      processedHtml: 'אמר רבא',
+      highlights: highlights,
+    );
+    final html = render(marks);
+    expect(html, contains('h100'));
+    expect(render(marks.reversed.toList()), html);
+  });
+
+  test('רווח קשיח אחרי הסימון אינו חלק ממנו', () {
+    const raw = 'אמר אביי&nbsp;הלכה כן';
+    final result = renderer.renderWithRanges(
+      bookId: 'book',
+      sectionIndex: 0,
+      rawText: raw,
+      processedHtml: raw,
+      highlights: [
+        _highlight(id: 'a', start: 4, end: 8, exactText: 'אביי'),
+        _highlight(id: 'b', start: 9, end: 13, exactText: 'הלכה'),
+      ],
+    );
+    expect(
+      [for (final r in result.ranges) result.text.substring(r.start, r.end)],
+      ['אביי', 'הלכה'],
+    );
+  });
+
+  test('ranges and spans after <br> follow the text nodes, not stripHtml', () {
+    const raw = 'אב<br>גד';
+    final result = renderer.renderWithRanges(
+      bookId: 'book',
+      sectionIndex: 0,
+      rawText: raw,
+      processedHtml: raw,
+      highlights: [
+        _highlight(
+          id: 'u',
+          start: 3,
+          end: 5,
+          exactText: 'גד',
+          markerMode: 'underline',
+        ),
+      ],
+    );
+    expect(result.text, 'אבגד');
+    expect(result.ranges.single.start, 2);
+    expect(result.ranges.single.end, 4);
+    expect(
+      html_parser
+          .parseFragment(result.html)
+          .querySelector('[data-highlight-id="u"]')!
+          .text,
+      'גד',
+    );
+  });
 }
 
 PluginHighlight _highlight({

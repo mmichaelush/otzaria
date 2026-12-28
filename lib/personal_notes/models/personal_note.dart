@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:otzaria/book_common/text_anchor/paragraph_evidence.dart';
 import 'package:otzaria/personal_notes/models/pdf_note_anchor.dart';
 
 export 'pdf_note_anchor.dart';
@@ -90,6 +91,10 @@ class PersonalNote extends Equatable {
   /// מיקום תווי (offset) של סוף הביטוי בשורה הגולמית — רמז/fast-path.
   final int? anchorEnd;
 
+  /// השורות שההערה חלה עליהן ומה שסביבן, כפי שהיו כשנקבע המיקום. null בהערה
+  /// שנשמרה בגרסה קודמת.
+  final ParagraphEvidence? evidence;
+
   /// מיקום פיזי ב-PDF, שאינו תלוי במיפוי לשורות של מהדורת הטקסט.
   final PdfNoteAnchor? pdfAnchor;
 
@@ -130,6 +135,7 @@ class PersonalNote extends Equatable {
     this.anchorSuffix,
     this.anchorStart,
     this.anchorEnd,
+    this.evidence,
     this.pdfAnchor,
     required this.lastKnownLineNumber,
     required this.status,
@@ -154,6 +160,7 @@ class PersonalNote extends Equatable {
       anchorSuffix: json['anchorSuffix'] as String?,
       anchorStart: json['anchorStart'] as int?,
       anchorEnd: json['anchorEnd'] as int?,
+      evidence: ParagraphEvidence.decode(json['anchorEvidence']),
       pdfAnchor: json['pdfAnchor'] == null
           ? null
           : PdfNoteAnchor.fromJson(
@@ -188,6 +195,7 @@ class PersonalNote extends Equatable {
       'anchorSuffix': anchorSuffix,
       'anchorStart': anchorStart,
       'anchorEnd': anchorEnd,
+      if (evidence != null) 'anchorEvidence': evidence!.encode(),
       'pdfAnchor': pdfAnchor?.toJson(),
       'lastKnownLineNumber': lastKnownLineNumber,
       'status': storedStatusName,
@@ -256,6 +264,7 @@ class PersonalNote extends Equatable {
     String? anchorSuffix,
     int? anchorStart,
     int? anchorEnd,
+    ParagraphEvidence? evidence,
     bool clearAnchor = false,
     PdfNoteAnchor? pdfAnchor,
     bool clearPdfAnchor = false,
@@ -284,6 +293,7 @@ class PersonalNote extends Equatable {
       anchorSuffix: clearAnchor ? null : (anchorSuffix ?? this.anchorSuffix),
       anchorStart: clearAnchor ? null : (anchorStart ?? this.anchorStart),
       anchorEnd: clearAnchor ? null : (anchorEnd ?? this.anchorEnd),
+      evidence: clearAnchor ? null : (evidence ?? this.evidence),
       pdfAnchor: clearPdfAnchor ? null : (pdfAnchor ?? this.pdfAnchor),
       lastKnownLineNumber: clearLastKnownLineNumber
           ? null
@@ -298,6 +308,15 @@ class PersonalNote extends Equatable {
     );
   }
 
+  /// ההערה עם העוגן שלה, בלי [evidence].
+  PersonalNote withoutEvidence() => copyWith(clearAnchor: true).copyWith(
+    anchorText: anchorText,
+    anchorPrefix: anchorPrefix,
+    anchorSuffix: anchorSuffix,
+    anchorStart: anchorStart,
+    anchorEnd: anchorEnd,
+  );
+
   @override
   List<Object?> get props => [
     id,
@@ -310,6 +329,7 @@ class PersonalNote extends Equatable {
     anchorSuffix,
     anchorStart,
     anchorEnd,
+    evidence,
     pdfAnchor,
     lastKnownLineNumber,
     status,

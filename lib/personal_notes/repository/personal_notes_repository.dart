@@ -15,6 +15,7 @@ import 'package:otzaria/personal_notes/services/personal_notes_service.dart';
 import 'package:otzaria/personal_notes/storage/personal_notes_database.dart';
 import 'package:otzaria/personal_notes/utils/personal_notes_book_key.dart';
 import 'package:otzaria/utils/file/document_converter.dart';
+import 'package:otzaria/utils/file/document_format.dart';
 
 typedef PersonalNotesLoader = Future<List<PersonalNote>> Function(
   String bookId, {
@@ -65,7 +66,37 @@ class PersonalNotesRepository {
         bookId: bookId,
         loadBookContent: () =>
             _loadBookContent(bookId, categoryId: categoryId, refresh: true),
+        sharesKey: () => _sharesNotesKey(bookId),
       );
+
+  /// שני ספרים אישיים בעלי אותה כותרת, בתיקיות שונות, חולקים מפתח הערות.
+  /// מהדורת PDF אינה ספר נוסף: ההערות עליה הן נקודות במסמך שלה.
+  Future<bool> _sharesNotesKey(String bookId) async {
+    final (:title, :source) = parsePersonalNotesBookKey(bookId);
+    if (source == null) return false;
+    try {
+      final record = await BookDatabaseResolver.resolveBook(
+        title: title,
+        preferSource: source,
+      );
+      if (record == null || record.source != source) return false;
+      final db = await record.repository.database.database;
+      final editions = db.select(
+        'SELECT fileType FROM book WHERE title = ?',
+        [title],
+      );
+      return editions.where((row) {
+            final fileType = row['fileType'] as String?;
+            return fileType == null ||
+                (documentFormatOf(fileType: fileType)?.isTextual ?? false);
+          }).length >
+          1;
+    } catch (e) {
+      // בלי תשובה אין כתיבה: מיקום שלא נשמר יחושב שוב בפתיחה הבאה.
+      debugPrint('[PersonalNotes] key check failed: $e');
+      return true;
+    }
+  }
 
   /// ההערות כפי שנשמרו, בלי לקרוא את תוכן הספר ובלי ליישב מחדש את מיקומן.
   Future<List<PersonalNote>> loadStoredNotes(String bookId) =>
@@ -402,7 +433,7 @@ class PersonalNotesRepository {
     } catch (e) {
       _lastContent = null;
       // ספר PDF (או שנמחק) מגיע לכאן דרך חריגה, ו-'' הוא הסיגנל לעיגון לפי
-      // עמוד ב-_reconcileLocation — ולכן אין rethrow.
+      // עמוד ב-NoteLocator — ולכן אין rethrow.
       debugPrint('[PersonalNotes] book content load failed for "$bookId": $e');
       return '';
     }

@@ -177,8 +177,8 @@ void main() {
             expect(await database.getNote('first'), incoming);
             content.complete('מקור');
             final loaded = await loading;
-            expect(loaded, [incoming]);
-            expect(await database.getNote('first'), incoming);
+            expect(loaded.single.withoutEvidence(), incoming);
+            expect(await database.getNote('first'), loaded.single);
           }),
         );
         final file = File('${root.path}/concurrent-import.json');
@@ -198,7 +198,9 @@ void main() {
         );
 
         expectCounts(summary, updated: 1, inserted: 1);
-        expect(await database.getNote('first'), incoming);
+        final first = await database.getNote('first');
+        expect(first?.withoutEvidence(), incoming);
+        expect(first?.evidence, isNotNull);
         expect(
           await database.getNote('second'),
           incoming.copyWith(id: 'second'),

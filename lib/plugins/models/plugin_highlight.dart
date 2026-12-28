@@ -57,7 +57,12 @@ class PluginHighlight {
   final String? bookUid;
   final int sectionIndex;
   final String? currentRef;
+
+  /// המקום בטקסט הנוכחי.
   final PluginTextRangeAnchor range;
+
+  /// העוגן שהתוסף שמר, כשהמקום הנוכחי חושב ממנו לטקסט אחר.
+  final PluginTextRangeAnchor? savedRange;
   final PluginHighlightStyle style;
   final PluginHighlightMetadata metadata;
   final String status;
@@ -73,6 +78,7 @@ class PluginHighlight {
     required this.sectionIndex,
     this.currentRef,
     required this.range,
+    this.savedRange,
     required this.style,
     this.metadata = const PluginHighlightMetadata(),
     this.status = 'active',
@@ -82,6 +88,19 @@ class PluginHighlight {
   });
 
   String get etag => '"$highlightId-v$version"';
+
+  /// הראשונה בסדר היא העליונה בציור. סדר קבוע גם כשהעדיפות והזמן שווים, ולא
+  /// לפי סדר הטעינה.
+  static int paintOrder(PluginHighlight a, PluginHighlight b) {
+    for (final order in [
+      b.style.priority.compareTo(a.style.priority),
+      a.createdAt.compareTo(b.createdAt),
+      a.ownerPluginId.compareTo(b.ownerPluginId),
+    ]) {
+      if (order != 0) return order;
+    }
+    return a.highlightId.compareTo(b.highlightId);
+  }
 
   Map<String, dynamic> toJson() => {
     'schemaVersion': 1,

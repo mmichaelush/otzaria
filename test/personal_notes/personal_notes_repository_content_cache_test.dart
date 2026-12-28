@@ -458,9 +458,10 @@ void main() {
     expect(notes.single.displayTitle, 'שורה חדשה');
   });
 
-  test('הערה חדשה מקבלת את שורת הספר ומיקום מכווץ לגבולותיו', () async {
+  test('הערה חדשה מקבלת את שורת הספר, ושורה שאינה בו נדחית', () async {
     await warmContent(repository, _bookId);
-    final notes = await add(9);
+    await expectLater(add(9), throwsArgumentError);
+    final notes = await add(2);
 
     expect(notes.single.lineNumber, 2);
     expect(notes.single.displayTitle, 'שורה שנייה');

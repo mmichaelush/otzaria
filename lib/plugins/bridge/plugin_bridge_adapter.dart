@@ -5678,8 +5678,12 @@ class PluginBridgeAdapter {
             occurrenceIndex: anchor?.occurrence,
             requireWordAnchor: anchor != null,
           );
-        } on ArgumentError {
-          throw Exception('error.not_found: text was not found in the line');
+        } on ArgumentError catch (error) {
+          throw Exception(
+            error.name == 'lineNumber'
+                ? 'error.invalid_params: lineNumber is outside the book'
+                : 'error.not_found: text was not found in the line',
+          );
         }
         return args['returnNote'] == true ? pluginNoteJson(note) : true;
       case 'setLocation':

@@ -40,7 +40,7 @@ void main() {
       service.locateRenderedRange(renderedText: text, selectedText: 'גד'),
       isNull,
     );
-    for (final entry in [(null, 0), (-10, 0), (3, 3), (100, 6)]) {
+    for (final entry in [(-10, 0), (3, 3), (100, 6)]) {
       final range = service.locateRenderedRange(
         renderedText: text,
         selectedText: 'אב',
@@ -48,6 +48,11 @@ void main() {
       );
       expect(range, (start: entry.$2, end: entry.$2 + 2));
     }
+    // בלי רמז, ביטוי שחוזר אינו מאותר.
+    expect(
+      service.locateRenderedRange(renderedText: text, selectedText: 'אב'),
+      isNull,
+    );
   });
 
   test('range lookup preserves overlapping matches', () {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:otzaria/book_common/text_anchor/paragraph_evidence.dart';
 import 'package:otzaria/core/messages/notes_messages.dart';
 import 'package:otzaria/data/sqlite/sqlite3_api.dart';
 
@@ -32,6 +33,7 @@ class PersonalNotesDatabase {
   static const _columnAnchorSuffix = 'anchor_suffix';
   static const _columnAnchorStart = 'anchor_start';
   static const _columnAnchorEnd = 'anchor_end';
+  static const _columnAnchorEvidence = 'anchor_evidence';
   static const _columnPdfPage = 'pdf_page';
   static const _columnPdfX = 'pdf_x';
   static const _columnPdfY = 'pdf_y';
@@ -253,6 +255,7 @@ class PersonalNotesDatabase {
         $_columnAnchorSuffix TEXT,
         $_columnAnchorStart INTEGER,
         $_columnAnchorEnd INTEGER,
+        $_columnAnchorEvidence TEXT,
         $_columnPdfPage INTEGER,
         $_columnPdfX REAL,
         $_columnPdfY REAL,
@@ -289,6 +292,7 @@ class PersonalNotesDatabase {
       'anchor_suffix': 'TEXT',
       'anchor_start': 'INTEGER',
       'anchor_end': 'INTEGER',
+      _columnAnchorEvidence: 'TEXT',
       'pdf_page': 'INTEGER',
       'pdf_x': 'REAL',
       'pdf_y': 'REAL',
@@ -411,20 +415,43 @@ class PersonalNotesDatabase {
         .toList();
   }
 
-  /// יישוב מיקומים בזמן טעינה אינו מודיע למאזינים, כדי למנוע לולאת טעינות.
-  Future<void> batchUpdateNotes(List<PersonalNote> notes) async {
+  /// שומר מיקומים שחושבו מול הספר: רק את שדות המיקום, ורק להערה שלא השתנתה
+  /// מאז שנקראה ([was]). מחזיר את מזהי ההערות שהשתנו או נמחקו בינתיים, שיש
+  /// לחשב מחדש. אינו מודיע למאזינים, כדי למנוע לולאת טעינות.
+  Future<Set<String>> updateNoteLocations(
+    List<({PersonalNote was, PersonalNote now})> located,
+  ) async {
     final db = await database;
+    final skipped = <String>{};
     withTransaction(db, () {
-      for (final note in notes) {
-        final m = _noteToMap(note);
-        final setClause = m.keys.map((k) => '$k = ?').join(', ');
-        db.execute('UPDATE $_tableNotes SET $setClause WHERE $_columnId = ?', [
-          ...m.values,
-          note.id,
-        ]);
+      for (final (:was, :now) in located) {
+        final rows = db.select(
+          'SELECT * FROM $_tableNotes WHERE $_columnId = ?',
+          [was.id],
+        );
+        if (rows.isEmpty || decodeNote(rows.first) != was) {
+          skipped.add(was.id);
+          continue;
+        }
+        final m = _noteToMap(now);
+        db.execute(
+          'UPDATE $_tableNotes SET '
+          '${_locationColumns.map((k) => '$k = ?').join(', ')} '
+          'WHERE $_columnId = ?',
+          [for (final column in _locationColumns) m[column], was.id],
+        );
       }
-    });
+    }, immediate: true);
+    return skipped;
   }
+
+  static const _locationColumns = [
+    _columnLineNumber,
+    _columnEndLineNumber,
+    _columnAnchorEvidence,
+    _columnLastKnownLine,
+    _columnStatus,
+  ];
 
   /// האם הערות תחת כותרת בלבד עדיין ממתינות לשיוך לספר אישי.
   Future<bool> userBookKeysPending() async {
@@ -593,6 +620,7 @@ class PersonalNotesDatabase {
       _columnAnchorSuffix: note.anchorSuffix,
       _columnAnchorStart: note.anchorStart,
       _columnAnchorEnd: note.anchorEnd,
+      _columnAnchorEvidence: note.evidence?.encode(),
       _columnPdfPage: note.pdfAnchor?.pageNumber,
       _columnPdfX: note.pdfAnchor?.x,
       _columnPdfY: note.pdfAnchor?.y,
@@ -622,6 +650,7 @@ class PersonalNotesDatabase {
       anchorSuffix: map[_columnAnchorSuffix] as String?,
       anchorStart: map[_columnAnchorStart] as int?,
       anchorEnd: map[_columnAnchorEnd] as int?,
+      evidence: ParagraphEvidence.decode(map[_columnAnchorEvidence]),
       pdfAnchor: map[_columnPdfPage] == null
           ? null
           : PdfNoteAnchor.fromJson({

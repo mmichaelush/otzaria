@@ -23,10 +23,13 @@ class _InMemoryNotesDb implements PersonalNotesDatabase {
   Future<PersonalNote?> getNote(String noteId) async => _notes[noteId];
 
   @override
-  Future<void> batchUpdateNotes(List<PersonalNote> notes) async {
-    for (final note in notes) {
+  Future<Set<String>> updateNoteLocations(
+    List<({PersonalNote was, PersonalNote now})> notes,
+  ) async {
+    for (final note in notes.map((c) => c.now)) {
       _notes[note.id] = note;
     }
+    return const {};
   }
 
   @override

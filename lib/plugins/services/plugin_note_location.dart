@@ -42,7 +42,8 @@ Future<PluginNoteAnchor?> parsePluginNoteAnchor(
     return (
       text: text,
       offset: null,
-      occurrence: occurrence as int?,
+      // כמו שמתועד: בלי occurrence — המופע הראשון.
+      occurrence: occurrence as int? ?? 0,
       fromSource: false,
     );
   }

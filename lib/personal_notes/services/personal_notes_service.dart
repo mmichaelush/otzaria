@@ -1,12 +1,15 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:otzaria/book_common/text_anchor/anchor_paragraphs.dart';
 import 'package:otzaria/core/messages/notes_messages.dart';
 import 'package:otzaria/personal_notes/models/personal_note.dart';
 import 'package:otzaria/personal_notes/storage/personal_notes_database.dart';
 import 'package:otzaria/personal_notes/utils/note_anchor_utils.dart';
 import 'package:otzaria/personal_notes/utils/note_collection_utils.dart';
+import 'package:otzaria/personal_notes/utils/note_locator.dart';
 import 'package:otzaria/personal_notes/utils/note_text_utils.dart';
+import 'package:otzaria/personal_notes/utils/personal_note_source_selection.dart';
 import 'package:otzaria/personal_notes/utils/personal_notes_book_key.dart';
 import 'package:otzaria/utils/text/text_manipulation.dart' as text_utils;
 
@@ -20,43 +23,70 @@ class PersonalNotesService {
 
   /// טוען תוכן דרך [loadBookContent] רק ליישוב הערות טקסט; בהיעדרו משתמש
   /// ב-[bookContent]. הערות על הספר כולו ועוגני PDF אינם דורשים תוכן.
+  /// [sharesKey] — כמה ספרים חולקים את [bookId], והמיקום שחושב אינו נשמר.
   Future<List<PersonalNote>> loadNotes({
     required String bookId,
     String bookContent = '',
     Future<String> Function()? loadBookContent,
+    Future<bool> Function()? sharesKey,
   }) async {
     var notes = await _database.loadNotes(bookId);
     if (notes.isEmpty) return notes;
     final needsContent = notes.any(
       (note) => !note.isBookNote && note.pdfAnchor == null,
     );
+    if (!needsContent) return notes;
     var content = bookContent;
-    if (needsContent && loadBookContent != null) {
+    if (loadBookContent != null) {
       content = await loadBookContent();
       // ייבוא שומר כתיבות לפני פרסום ההתראות, ולכן צריך snapshot עדכני.
       notes = await _database.loadNotes(bookId);
     }
-    final lines = needsContent
-        ? splitBookContentIntoLines(content)
-        : const <String>[];
+    final locator = _locator(splitBookContentIntoLines(content), bookId);
+    var located = [for (final note in notes) _locate(locator, note, content)];
+    // המפתח משותף לכמה ספרים: הערה שאינה בטקסט הזה יכולה להיות של ספר אחר,
+    // ומה שחושב כאן אינו נכתב עליה.
+    if (sharesKey != null && await sharesKey()) {
+      return sortPersonalNotes(located);
+    }
+    // הערה שנערכה בחלון אחר בזמן החישוב אינה נדרסת, ומחושבת שוב.
+    for (var round = 0; round < _saveRounds; round++) {
+      final changed = [
+        for (final (i, note) in notes.indexed)
+          if (located[i] != note) (was: note, now: located[i]),
+      ];
+      if (changed.isEmpty) break;
+      final skipped = await _database.updateNoteLocations(changed);
+      if (skipped.isEmpty) break;
+      notes = await _database.loadNotes(bookId);
+      located = [for (final note in notes) _locate(locator, note, content)];
+    }
+    return sortPersonalNotes(located);
+  }
 
-    final changedNotes = <PersonalNote>[];
-    final reconciled = <PersonalNote>[];
+  static const int _saveRounds = 3;
 
-    for (final note in notes) {
-      final updated = _reconcileLocation(note, lines, bookId);
-      if (updated != note) {
-        changedNotes.add(updated);
+  NoteLocator _locator(List<String> lines, String bookId) =>
+      NoteLocator(AnchorParagraphs(lines), bookTitle: _bookTitle(bookId));
+
+  /// הערות בלי מיקום שכבר חופשו בטקסט הזה של הספר: אין טעם לסרוק אותו שוב
+  /// בכל פתיחה.
+  static ({(int, int) text, Set<PersonalNote> notes})? _searched;
+
+  PersonalNote _locate(NoteLocator locator, PersonalNote note, String content) {
+    if (note.status != PersonalNoteStatus.missing) return locator.locate(note);
+    final text = (content.length, content.hashCode);
+    final notes = _searched?.text == text ? _searched!.notes : null;
+    if (notes != null && notes.contains(note)) return note;
+    final now = locator.locate(note);
+    if (now.status == PersonalNoteStatus.missing) {
+      if (notes != null) {
+        notes.add(now);
+      } else {
+        _searched = (text: text, notes: {now});
       }
-      reconciled.add(updated);
     }
-
-    // Batch update changed notes
-    if (changedNotes.isNotEmpty) {
-      await _database.batchUpdateNotes(changedNotes);
-    }
-
-    return sortPersonalNotes(reconciled);
+    return now;
   }
 
   Future<List<PersonalNote>> addNote({
@@ -103,8 +133,8 @@ class PersonalNotesService {
   /// [lineNumber] null — הערה על הספר כולו. [endLineNumber] — הערה על השורות
   /// [lineNumber]..[endLineNumber]; בחירה שחוצה שורות מזוהה גם בלעדיו.
   /// [occurrenceIndex] בוחר מופע של [selectedText] בשורה (מ-0). עם
-  /// [requireWordAnchor] בחירה שלא אותרה בשורה זורקת [ArgumentError] במקום
-  /// ליצור הערה על השורה כולה.
+  /// [requireWordAnchor] בחירה שלא אותרה בשורה זורקת [NoteWordsNotFoundError]
+  /// במקום ליצור הערה על השורה כולה.
   Future<PersonalNote> createNote({
     required String bookId,
     required String bookContent,
@@ -139,11 +169,18 @@ class PersonalNotesService {
     final lines = splitBookContentIntoLines(bookContent);
     // ספר ללא תוכן טקסטואלי (PDF): lineNumber הוא מספר עמוד ונשמר כפי שהוא,
     // אחרת כיווץ ל-1 היה מאחד את כל ההערות לעמוד הראשון.
-    final normalizedLineNumber =
-        pdfAnchor?.pageNumber ??
-        (lines.isEmpty
-            ? max(1, lineNumber)
-            : lineNumber.clamp(1, lines.length));
+    var normalizedLineNumber =
+        pdfAnchor?.pageNumber ?? _lineInBook(lines, lineNumber);
+    if (lines.isNotEmpty &&
+        pdfAnchor == null &&
+        sourceSelectedText != null &&
+        sourceSelectionOffset != null) {
+      (normalizedLineNumber, sourceSelectionOffset) = _lineOfOffset(
+        lines,
+        normalizedLineNumber,
+        sourceSelectionOffset,
+      );
+    }
 
     // Use selectedText if provided, otherwise extract display text from the line
     // Always remove nikud and te'amim from the display title
@@ -153,9 +190,11 @@ class PersonalNotesService {
 
     // עיגון לפי מילים: כשנבחר טקסט ספציפי, מחשבים offset והקשר בשורה הגולמית.
     // ללא בחירה — ההערה נחשבת הערת-שורה-שלמה (anchorText = null).
+    final paragraphs = AnchorParagraphs(lines);
     final anchor = hasSelection && lines.isNotEmpty && pdfAnchor == null
-        ? _wordAnchor(
-            lines[normalizedLineNumber - 1],
+        ? _uniqueWordAnchor(
+            paragraphs,
+            normalizedLineNumber - 1,
             selectedText: sourceSelectedText ?? trimmedSelectedText,
             fromSource: sourceSelectedText != null,
             selectionColumn: selectionColumn,
@@ -164,25 +203,32 @@ class PersonalNotesService {
             occurrenceIndex: occurrenceIndex,
           )
         : null;
-    if (requireWordAnchor && anchor == null) {
-      throw ArgumentError.value(selectedText, 'selectedText', 'not found');
-    }
     final canSpan = lines.isNotEmpty && pdfAnchor == null && anchor == null;
     var lastLine = canSpan && endLineNumber != null
         ? endLineNumber.clamp(normalizedLineNumber, lines.length)
         : null;
+    var wholeLines = lastLine != null;
     if (canSpan && lastLine == null && hasSelection) {
-      lastLine = _selectionEndLine(
+      final selected = _selectionEndLine(
         lines,
         normalizedLineNumber,
         sourceSelectedText ?? trimmedSelectedText,
       );
+      lastLine = selected?.end;
+      wholeLines = selected?.wholeLines ?? false;
     }
     final isRange = lastLine != null && lastLine > normalizedLineNumber;
+    if (requireWordAnchor && anchor == null) {
+      throw NoteWordsNotFoundError(
+        lineNumber: lines.isEmpty ? null : normalizedLineNumber,
+        endLineNumber: isRange ? lastLine : null,
+        wholeLines: isRange && wholeLines,
+      );
+    }
 
-    // כותרת של הערה על כמה שורות היא תחילת השורה הראשונה: לפיה ההערה מאותרת
-    // מחדש כשהספר משתנה, וכל הבחירה אינה נמצאת בשורה אחת.
-    final displayTitle = hasSelection && !isRange
+    // הערת שורה מקבלת את תחילת השורה: כותרת של מילים שלא אותרו נראתה כהערה
+    // עליהן, והסימון היה על כל השורה.
+    final displayTitle = hasSelection && (anchor != null || lines.isEmpty)
         ? removeHebrewDiacritics(trimmedSelectedText)
         : pdfAnchor != null
         ? ''
@@ -200,12 +246,36 @@ class PersonalNotesService {
       displayTitle: displayTitle,
       anchor: anchor,
       pdfAnchor: pdfAnchor,
+      paragraphs: paragraphs,
       content: content,
       contentPlain: contentPlain,
       contentFormat: contentFormat,
       tags: tags,
     );
   }
+
+  /// [line] כפי שהוא: שורה שאינה בספר מעידה שהוא אינו הטקסט שנקרא, והשורה
+  /// האחרונה אינה תחליף לה. בספר בלי טקסט (PDF) זהו מספר עמוד.
+  static int _lineInBook(List<String> lines, int line) {
+    if (lines.isEmpty) return max(1, line);
+    if (line < 1 || line > lines.length) {
+      throw ArgumentError.value(line, 'lineNumber', 'outside the book');
+    }
+    return line;
+  }
+
+  /// [note] עם הראיות לשורות שלה ב-[paragraphs].
+  PersonalNote _withEvidence(PersonalNote note, AnchorParagraphs paragraphs) =>
+      !note.hasLocation ||
+          note.pdfAnchor != null ||
+          note.lastLineNumber! > paragraphs.length
+      ? note
+      : note.copyWith(
+          evidence: NoteLocator(
+            paragraphs,
+            bookTitle: _bookTitle(note.bookId),
+          ).evidenceFor(note),
+        );
 
   Future<PersonalNote> _insertNew({
     required String bookId,
@@ -215,13 +285,14 @@ class PersonalNotesService {
     String? displayTitle,
     _WordAnchor? anchor,
     PdfNoteAnchor? pdfAnchor,
+    AnchorParagraphs? paragraphs,
     required String content,
     required String contentPlain,
     required PersonalNoteContentFormat contentFormat,
     required List<String> tags,
   }) async {
     final now = DateTime.now();
-    final newNote = PersonalNote(
+    var newNote = PersonalNote(
       id: _generateId(),
       bookId: bookId,
       lineNumber: lineNumber,
@@ -242,13 +313,35 @@ class PersonalNotesService {
       createdAt: now,
       updatedAt: now,
     );
+    if (paragraphs != null) newNote = _withEvidence(newNote, paragraphs);
 
     await _database.insertNote(newNote);
     return newNote;
   }
 
-  /// השורה האחרונה של בחירה שמתחילה בשורה [start] וממשיכה בשורות הבאות.
-  int? _selectionEndLine(List<String> lines, int start, String selected) {
+  /// השורה וההיסט שבה, כש-[offset] נמדד בטקסט של כמה שורות מ-[line] ואילך,
+  /// שמוצגות יחד עם `<br>` ביניהן (קטע מפרש).
+  (int, int) _lineOfOffset(List<String> lines, int line, int offset) {
+    var at = offset, current = line;
+    while (current < lines.length) {
+      final length = text_utils.stripHtmlIfNeeded(lines[current - 1]).length;
+      if (at < length) return (current, at);
+      at -= length + 1;
+      current++;
+      if (at < 0) return (current, 0);
+    }
+    return at < text_utils.stripHtmlIfNeeded(lines[current - 1]).length
+        ? (current, at)
+        : (line, offset);
+  }
+
+  /// השורה האחרונה של בחירה שמתחילה בשורה [start] וממשיכה בשורות הבאות, והאם
+  /// הבחירה היא השורות בשלמותן.
+  ({int end, bool wholeLines})? _selectionEndLine(
+    List<String> lines,
+    int start,
+    String selected,
+  ) {
     final needle = normalizeAnchorText(selected);
     if (needle.isEmpty) return null;
     final first = projectLine(lines[start - 1]).normalized.trim();
@@ -259,7 +352,11 @@ class PersonalNotesService {
         ..write(projectLine(lines[end - 1]).normalized.trim());
       final text = joined.toString();
       final at = text.indexOf(needle);
-      if (at >= 0) return at < first.length ? end : null;
+      if (at >= 0) {
+        return at < first.length
+            ? (end: end, wholeLines: at == 0 && text.length == needle.length)
+            : null;
+      }
       if (text.length - first.length > needle.length + 1) return null;
     }
     return null;
@@ -327,18 +424,18 @@ class PersonalNotesService {
         nextContentPlain != note.contentPlain ||
         nextContentFormat != note.contentFormat ||
         tagsChanged;
-    final updatedNote = _reconcileLocation(
-      note.copyWith(
-        content: nextContent,
-        contentPlain: nextContentPlain,
-        contentFormat: nextContentFormat,
-        tags: nextTags,
-        // פתיחה ושמירה ללא שינוי אינן עריכה ואינן משנות את מועד העדכון.
-        updatedAt: hasChanges ? DateTime.now() : note.updatedAt,
-      ),
+    final edited = note.copyWith(
+      content: nextContent,
+      contentPlain: nextContentPlain,
+      contentFormat: nextContentFormat,
+      tags: nextTags,
+      // פתיחה ושמירה ללא שינוי אינן עריכה ואינן משנות את מועד העדכון.
+      updatedAt: hasChanges ? DateTime.now() : note.updatedAt,
+    );
+    final updatedNote = _locator(
       splitBookContentIntoLines(bookContent),
       bookId,
-    );
+    ).locate(edited);
 
     await _database.updateNote(updatedNote);
     return updatedNote;
@@ -393,10 +490,7 @@ class PersonalNotesService {
     // ספר ללא תוכן טקסטואלי (PDF): lineNumber הוא מספר עמוד ונשמר כפי שהוא,
     // אחרת כיווץ ל-1 היה מאחד את כל ההערות לעמוד הראשון.
     final normalizedLineNumber =
-        pdfAnchor?.pageNumber ??
-        (lines.isEmpty
-            ? max(1, lineNumber)
-            : lineNumber.clamp(1, lines.length));
+        pdfAnchor?.pageNumber ?? _lineInBook(lines, lineNumber);
     final newDisplayTitle = pdfAnchor != null
         ? ''
         : extractDisplayTextFromLines(
@@ -406,7 +500,7 @@ class PersonalNotesService {
           );
     final now = DateTime.now();
 
-    final updatedNote = note.copyWith(
+    final moved = note.copyWith(
       lineNumber: normalizedLineNumber,
       displayTitle: newDisplayTitle,
       // מיקום ידני מחדש הופך את ההערה להערת-שורה-שלמה (אין עוד מילים מעוגנות).
@@ -418,6 +512,7 @@ class PersonalNotesService {
       status: PersonalNoteStatus.located,
       updatedAt: now,
     );
+    final updatedNote = _withEvidence(moved, AnchorParagraphs(lines));
 
     await _database.updateNote(updatedNote);
     return updatedNote;
@@ -471,9 +566,11 @@ class PersonalNotesService {
       }
       final text = sourceText?.trim() ?? '';
       final words = scope == PersonalNoteScope.words;
+      final paragraphs = AnchorParagraphs(lines);
       final anchor = words && text.isNotEmpty
-          ? _wordAnchor(
-              lines[line - 1],
+          ? _uniqueWordAnchor(
+              paragraphs,
+              line - 1,
               selectedText: text,
               fromSource: occurrenceIndex == null,
               sourceSelectionOffset: sourceOffset,
@@ -481,9 +578,9 @@ class PersonalNotesService {
             )
           : null;
       if (words && anchor == null) {
-        throw ArgumentError.value(sourceText, 'sourceText', 'not found');
+        throw ArgumentError('not found', 'sourceText');
       }
-      updated = cleared.copyWith(
+      final located = cleared.copyWith(
         status: PersonalNoteStatus.located,
         lineNumber: line,
         endLineNumber: !words && last > line ? last : null,
@@ -500,9 +597,49 @@ class PersonalNotesService {
         anchorStart: anchor?.start,
         anchorEnd: anchor?.end,
       );
+      updated = _withEvidence(located, paragraphs);
     }
     await _database.updateNote(updated);
     return updated;
+  }
+
+  /// כמו [_wordAnchor] בשורה [line] (מ-0) של [paragraphs], עם הקשר שמבדיל את
+  /// המילים מפסקאות אחרות שפותחות באותה נוסחה; פסקה שחוזרת כולה נשמרת כולה.
+  _WordAnchor? _uniqueWordAnchor(
+    AnchorParagraphs paragraphs,
+    int line, {
+    required String selectedText,
+    required bool fromSource,
+    int? selectionColumn,
+    int? sourceSelectionOffset,
+    bool punctuationHidden = false,
+    int? occurrenceIndex,
+  }) {
+    final rawLine = paragraphs.lines[line];
+    for (var context = noteContextLength; ; context *= 2) {
+      final anchor = _wordAnchor(
+        rawLine,
+        selectedText: selectedText,
+        fromSource: fromSource,
+        selectionColumn: selectionColumn,
+        sourceSelectionOffset: sourceSelectionOffset,
+        punctuationHidden: punctuationHidden,
+        occurrenceIndex: occurrenceIndex,
+        contextLength: context,
+      );
+      if (anchor == null || context >= rawLine.length) return anchor;
+      final words = wordsQuery(anchor.text, anchor.prefix, anchor.suffix);
+      if (words.needle.isEmpty ||
+          paragraphs
+              .linesFitting(
+                words,
+                context: words.contextLength,
+                except: line,
+              )
+              .isEmpty) {
+        return anchor;
+      }
+    }
   }
 
   /// העוגן של [selectedText] ב-[rawLine], או null כשלא אותר. [fromSource] —
@@ -515,7 +652,27 @@ class PersonalNotesService {
     int? sourceSelectionOffset,
     bool punctuationHidden = false,
     int? occurrenceIndex,
+    int contextLength = noteContextLength,
   }) {
+    // תצוגה שהסתירה הערה מוטמעת או החליפה שם קודש: הבחירה אינה כתובה כך בשורה.
+    if (!fromSource && occurrenceIndex == null) {
+      final source = findPersonalNoteSourceSelection(
+        rawLine: rawLine,
+        selectedText: selectedText,
+        punctuationHidden: punctuationHidden,
+        startHint: selectionColumn,
+      );
+      if (source != null) {
+        final anchor = _wordAnchor(
+          rawLine,
+          selectedText: source.text,
+          fromSource: true,
+          sourceSelectionOffset: source.offset,
+          contextLength: contextLength,
+        );
+        if (anchor != null) return anchor;
+      }
+    }
     final computed = computeAnchorForSelection(
       rawLine: rawLine,
       selectedText: selectedText,
@@ -526,89 +683,21 @@ class PersonalNotesService {
           : null,
       punctuationHidden: punctuationHidden,
       occurrenceIndex: occurrenceIndex,
+      contextLength: contextLength,
     );
     if (computed == null) return null;
-    final normalized = normalizeAnchorText(selectedText);
+    final text = anchorTextOf(selectedText);
+    final range = withAnchorEdges(
+      rawLine,
+      NoteAnchorRange(computed.start, computed.end),
+      text,
+    );
     return (
-      text: normalized.isEmpty ? selectedText.trim() : normalized,
+      text: text,
       prefix: computed.prefix,
       suffix: computed.suffix,
-      start: computed.start,
-      end: computed.end,
-    );
-  }
-
-  PersonalNote _reconcileLocation(
-    PersonalNote note,
-    List<String> lines,
-    String bookId,
-  ) {
-    // ספר ללא תוכן טקסטואלי (PDF): אין שורות לעגן אליהן — ה-lineNumber הוא
-    // מספר עמוד ונשאר תקף, בלי לסמן 'חסר'.
-    if (lines.isEmpty || note.pdfAnchor != null || note.isBookNote) {
-      return note;
-    }
-
-    if (note.status == PersonalNoteStatus.missing) {
-      final previousLine = note.lastKnownLineNumber ?? note.lineNumber;
-      if (previousLine != null &&
-          previousLine > 0 &&
-          previousLine <= lines.length &&
-          _noteMatchesLine(note, lines[previousLine - 1])) {
-        return note.copyWith(
-          lineNumber: previousLine,
-          status: PersonalNoteStatus.located,
-        );
-      }
-      return note;
-    }
-    if (note.lineNumber == null) return note;
-
-    final lineIndex = note.lineNumber! - 1;
-    if (lineIndex < 0 || lineIndex >= lines.length) {
-      return note.copyWith(
-        status: PersonalNoteStatus.missing,
-        lastKnownLineNumber: note.lineNumber,
-        clearLineNumber: true,
-      );
-    }
-
-    // הטקסט המעוגן (בהערה בלי עוגן — הכותרת) עדיין בשורה: המיקום תקף.
-    if (_noteMatchesLine(note, lines[lineIndex])) {
-      return note;
-    }
-
-    // Fallback: check if line start matches (for notes without selected text)
-    if (!_hasAnchor(note)) {
-      final actualDisplayTitle = extractDisplayTextFromLines(
-        lines,
-        note.lineNumber!,
-        excludeBookTitle: _bookTitle(bookId),
-      );
-      if (_displayTitleMatches(note.displayTitle, actualDisplayTitle)) {
-        return note;
-      }
-    }
-
-    // הערות מעוגנות יחפשו nearby לפי טקסט המקור; ישנות לפי כותרת.
-    final match = _searchNearby(lines, note.lineNumber!, note, bookId);
-    if (match != null) {
-      // הערה על כמה שורות זזה כולה, באותו מספר שורות.
-      final end = note.endLineNumber;
-      return note.copyWith(
-        lineNumber: match.line,
-        endLineNumber: end == null
-            ? null
-            : min(end + match.line - note.lineNumber!, lines.length),
-        lastKnownLineNumber: note.lineNumber,
-        status: PersonalNoteStatus.located,
-      );
-    }
-
-    return note.copyWith(
-      status: PersonalNoteStatus.missing,
-      lastKnownLineNumber: note.lineNumber,
-      clearLineNumber: true,
+      start: range.start,
+      end: range.end,
     );
   }
 
@@ -620,132 +709,12 @@ class PersonalNotesService {
     String bookId,
   ) {
     if (lineNumber < 1 || lineNumber > lines.length) return false;
-    if (_noteMatchesLine(note, lines[lineNumber - 1])) return true;
-    if (_hasAnchor(note)) return false;
-    final title = note.displayTitle;
-    if (title == null || title.isEmpty) return false;
-    return _displayTitleMatches(
-      title,
-      extractDisplayTextFromLines(
-        lines,
-        lineNumber,
-        excludeBookTitle: _bookTitle(bookId),
-      ),
-    );
-  }
-
-  bool _hasAnchor(PersonalNote note) =>
-      note.anchorText != null && note.anchorText!.isNotEmpty;
-
-  bool _noteMatchesLine(
-    PersonalNote note,
-    String lineContent, {
-    bool positionChanged = false,
-  }) {
-    if (_hasAnchor(note)) {
-      final text = note.anchorText!;
-      final anchor = normalizeAnchorText(text);
-      if (anchor.isNotEmpty) return lineContainsAnchorText(lineContent, anchor);
-      return locateAnchor(
-            rawLine: lineContent,
-            anchorText: text,
-            prefix: note.anchorPrefix,
-            suffix: note.anchorSuffix,
-            hintStart: positionChanged ? null : note.anchorStart,
-            requirePunctuationContext: true,
-          ) !=
-          null;
-    }
-    return _displayTitleExistsInLine(note.displayTitle, lineContent);
-  }
-
-  /// Check if the displayTitle text exists anywhere in the line
-  bool _displayTitleExistsInLine(String? displayTitle, String lineContent) {
-    if (displayTitle == null || displayTitle.isEmpty) {
-      return false;
-    }
-
-    final normalizedTitle = normalizeAnchorText(displayTitle);
-    if (normalizedTitle.isEmpty) return false;
-    return lineContainsAnchorText(lineContent, normalizedTitle);
-  }
-
-  _LineMatch? _searchNearby(
-    List<String> lines,
-    int centerLine,
-    PersonalNote note,
-    String bookId,
-  ) {
-    final referenceTitle = note.displayTitle;
-    if (_hasAnchor(note)) {
-      final punctuationOnly = isPunctuationOnlyAnchor(note.anchorText!);
-      _LineMatch? match;
-      for (int offset = -5; offset <= 5; offset++) {
-        if (offset == 0) continue;
-        final candidateLine = centerLine + offset;
-        if (candidateLine < 1 || candidateLine > lines.length) continue;
-        if (_noteMatchesLine(
-          note,
-          lines[candidateLine - 1],
-          positionChanged: true,
-        )) {
-          if (match != null) return null;
-          match = _LineMatch(line: candidateLine);
-          if (!punctuationOnly) return match;
-        }
-      }
-      return match;
-    }
-    if (referenceTitle == null || referenceTitle.isEmpty) {
-      return null;
-    }
-
-    for (int offset = -5; offset <= 5; offset++) {
-      if (offset == 0) continue;
-      final candidateLine = centerLine + offset;
-      if (candidateLine < 1 || candidateLine > lines.length) {
-        continue;
-      }
-
-      final lineIndex = candidateLine - 1;
-
-      // First check if displayTitle exists anywhere in the line
-      if (_displayTitleExistsInLine(referenceTitle, lines[lineIndex])) {
-        return _LineMatch(line: candidateLine);
-      }
-
-      // Fallback: check line start match
-      final candidateTitle = extractDisplayTextFromLines(
-        lines,
-        candidateLine,
-        excludeBookTitle: _bookTitle(bookId),
-      );
-      if (_displayTitleMatches(referenceTitle, candidateTitle)) {
-        return _LineMatch(line: candidateLine);
-      }
-    }
-    return null;
-  }
-
-  /// Check if two display titles match (at least 80% word overlap)
-  bool _displayTitleMatches(String? stored, String? actual) {
-    if (stored == null || stored.isEmpty) {
-      return actual == null || actual.isEmpty;
-    }
-    if (actual == null || actual.isEmpty) {
-      return false;
-    }
-
-    final storedWords = stored
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-    final actualWords = actual
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-
-    return computeWordOverlapRatio(storedWords, actualWords) >= 0.8;
+    final line = lines[lineNumber - 1];
+    if (note.isWordAnchored) return locateNoteWords(note, line) != null;
+    final title = normalizeAnchorText(note.displayTitle ?? '');
+    return title.isNotEmpty &&
+        (lineContainsAnchorText(line, title) ||
+            isLineTitle(note.displayTitle!, line, _bookTitle(bookId)));
   }
 
   // מילות הכותרת מוחרגות מתמצית השורה; סיומת המקור במפתח אינה חלק מהכותרת.
@@ -762,6 +731,25 @@ class PersonalNotesService {
   }
 }
 
+/// המילים שנבחרו אינן בשורת הספר, ולכן ההערה לא נשמרה. המילים עצמן אינן
+/// בשגיאה: היא יכולה להגיע לדוח תקלה, והספר יכול להיות פרטי.
+class NoteWordsNotFoundError extends ArgumentError {
+  NoteWordsNotFoundError({
+    required this.lineNumber,
+    required this.endLineNumber,
+    this.wholeLines = false,
+  }) : super('not found', 'selectedText');
+
+  /// השורה שהבחירה התחילה בה; null כשטקסט הספר לא נקרא.
+  final int? lineNumber;
+
+  /// השורה האחרונה של בחירה שחוצה שורות.
+  final int? endLineNumber;
+
+  /// הבחירה היא השורות בשלמותן, ואין בה חלק של שורה שההערה תרחיב.
+  final bool wholeLines;
+}
+
 typedef _WordAnchor = ({
   String text,
   String prefix,
@@ -769,9 +757,3 @@ typedef _WordAnchor = ({
   int start,
   int end,
 });
-
-class _LineMatch {
-  final int line;
-
-  _LineMatch({required this.line});
-}

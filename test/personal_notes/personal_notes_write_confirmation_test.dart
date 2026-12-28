@@ -58,10 +58,13 @@ class _ControlledDatabase extends Fake implements PersonalNotesDatabase {
   }
 
   @override
-  Future<void> batchUpdateNotes(List<PersonalNote> changed) async {
-    for (final note in changed) {
+  Future<Set<String>> updateNoteLocations(
+    List<({PersonalNote was, PersonalNote now})> changed,
+  ) async {
+    for (final note in changed.map((c) => c.now)) {
       await updateNote(note);
     }
+    return const {};
   }
 }
 

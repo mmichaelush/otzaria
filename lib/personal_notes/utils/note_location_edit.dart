@@ -1,6 +1,7 @@
 import 'package:otzaria/book_common/range_edit/text_range_edit.dart';
 import 'package:otzaria/personal_notes/models/personal_note.dart';
 import 'package:otzaria/personal_notes/utils/note_anchor_utils.dart';
+import 'package:otzaria/personal_notes/utils/note_lost_words.dart';
 import 'package:otzaria/utils/text/text_manipulation.dart' as text_utils;
 
 /// עריכת המיקום של הערת טקסט: סוג המיקום ([scope]) והטווח בשורות הספר.
@@ -55,6 +56,20 @@ class NoteLocationEdit {
           );
         }
       }
+      // הערת שורה ישנה שנכתבה כנראה על מילים: הן מוצעות, ונשמרות רק באישור.
+      if (wordsOfNoteWithin(note, rawLines[first]) case final words?) {
+        return NoteLocationEdit._(
+          TextRangeEdit(
+            paragraphCount: rawLines.length,
+            paragraphAt: source,
+            start: (paragraph: first, offset: words.offset),
+            end: (paragraph: first, offset: words.offset + words.text.length),
+            crossParagraphs: false,
+          ),
+          PersonalNoteScope.words,
+          true,
+        );
+      }
       return NoteLocationEdit._(
         lines(first, last),
         PersonalNoteScope.lines,
@@ -77,7 +92,7 @@ class NoteLocationEdit {
   final TextRangeEdit range;
   final PersonalNoteScope _savedScope;
 
-  /// הערה שאיבדה את מיקומה: גם שמירה בלי שינוי ממקמת אותה.
+  /// הערה בלי מיקום ודאי: גם שמירה בלי שינוי קובעת אותו.
   final bool _unlocated;
 
   PersonalNoteScope _scope;

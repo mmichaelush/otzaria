@@ -245,6 +245,7 @@ void main() {
       contentPlain: 'הערה',
       contentFormat: PersonalNoteContentFormat.plain,
       selectedText: 'יהי אור',
+      occurrenceIndex: 0,
       categoryId: categoryId,
     );
     await notesRepository.loadNotes(title, categoryId: categoryId);

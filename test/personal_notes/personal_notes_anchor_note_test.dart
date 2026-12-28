@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:otzaria/personal_notes/models/personal_note.dart';
 import 'package:otzaria/personal_notes/services/personal_notes_service.dart';
 import 'package:otzaria/personal_notes/storage/personal_notes_database.dart';
+import 'package:otzaria/personal_notes/utils/note_anchor_utils.dart';
 import 'package:otzaria/text_book/utils/note_inline_render.dart';
 
 class _MemoryNotesDb implements PersonalNotesDatabase {
@@ -18,10 +19,13 @@ class _MemoryNotesDb implements PersonalNotesDatabase {
   Future<void> insertNote(PersonalNote note) async => notes[note.id] = note;
 
   @override
-  Future<void> batchUpdateNotes(List<PersonalNote> changed) async {
-    for (final note in changed) {
+  Future<Set<String>> updateNoteLocations(
+    List<({PersonalNote was, PersonalNote now})> changed,
+  ) async {
+    for (final note in changed.map((c) => c.now)) {
       notes[note.id] = note;
     }
+    return const {};
   }
 
   @override
@@ -200,6 +204,27 @@ void main() {
     expect(database.notes, hasLength(1));
   });
 
+  test('מילים שלא אותרו: השגיאה אומרת על אילו שורות אפשר לשמור', () async {
+    Matcher at(int? line, int? endLine) => throwsA(
+      isA<NoteWordsNotFoundError>()
+          .having((e) => e.lineNumber, 'lineNumber', line)
+          .having((e) => e.endLineNumber, 'endLineNumber', endLine),
+    );
+    await expectLater(
+      add(selectedText: 'אינו כאן', requireWordAnchor: true),
+      at(2, null),
+    );
+    await expectLater(
+      add(selectedText: 'אינו כאן', endLineNumber: 3, requireWordAnchor: true),
+      at(2, 3),
+    );
+    await expectLater(
+      add(selectedText: 'אור', content: '', requireWordAnchor: true),
+      at(null, null),
+    );
+    expect(database.notes, isEmpty);
+  });
+
   test('JSON: הערת ספר נשמרת כ-missing עם scope, וחוזרת כהערת ספר', () async {
     final note = await add(lineNumber: null, content: '');
     final json = note.toJson();
@@ -245,8 +270,12 @@ void main() {
       bookId: 'ספר',
       bookContent: updatedBook,
     )).single;
-    expect(reopened.status, PersonalNoteStatus.missing);
-    expect(reopened.lineNumber, isNull);
+    // המשנה עצמה עדיין שם, בין אותן שכנות: ההערה נשארת בה, בלי סימון.
+    expect(reopened.lineNumber, 2);
+    expect(
+      locateNoteWords(reopened, 'משנה שנייה מדויקת מאוד'),
+      isNull,
+    );
   });
 
   test('inserted Mishnah with same punctuation does not steal note', () async {

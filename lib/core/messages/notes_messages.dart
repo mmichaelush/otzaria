@@ -35,6 +35,8 @@ abstract class NotesMessages {
       'אפשר לבחור מילים רק להערה שנמצאת בשורה של ספר טקסט';
   static const String noteLineUnavailable =
       'לא ניתן לקרוא את השורה שההערה עליה';
+  static const String bookTextUnavailable =
+      'לא ניתן לקרוא כעת את טקסט הספר, ולכן מקום ההערה אינו ידוע';
   static const String noteAnchorSaveFailed = 'שמירת המילים שההערה עליהן נכשלה';
   static const String libraryNotLoadedYet = 'הספרייה לא נטענה עדיין';
   static const String backupCompleted = 'הגיבוי הושלם בהצלחה';
