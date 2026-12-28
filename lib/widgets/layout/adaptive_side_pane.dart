@@ -372,7 +372,12 @@ class _AdaptiveSidePaneState extends State<AdaptiveSidePane> {
     }
 
     if (widget.wrapPaneInFloatingPanel) {
-      return FloatingPanel(color: paneColor, child: scrollbarWrapped);
+      return FloatingPanel(
+        color: paneColor,
+        // בלי הרווח הלשונית הראשונה והאייקונים שבה נוגעים במסגרת.
+        padding: const EdgeInsets.only(top: AppTokens.spaceXS),
+        child: scrollbarWrapped,
+      );
     }
 
     // חלונית צפה (לא צמודה, למשל התצוגה המקדימה בספרייה). "לבן": מסגרת
