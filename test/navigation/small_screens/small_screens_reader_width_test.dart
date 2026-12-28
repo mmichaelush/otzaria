@@ -20,6 +20,7 @@ void main() {
   for (final size in const [
     Size(1280, 800),
     Size(960, 1080),
+    Size(840, 900),
     Size(860, 700),
     Size(873, 412),
     Size(683, 768),
@@ -75,9 +76,12 @@ void main() {
               await tester.pump(const Duration(milliseconds: 100));
             }
             final reader = find.byType(NavSidePanel).first;
+            final context = tester.element(reader);
+            // הרוחב שהחלונית (300) חוסכת במצומצם נוסף לרוחב הקורא.
+            final saved = 300 * (1 - AppDensity.widthScaleOf(context));
             expect(
-              readingLayoutWidthOf(tester.element(reader)),
-              tester.getSize(reader).width,
+              readingLayoutWidthOf(context),
+              closeTo(tester.getSize(reader).width + saved, 0.01),
             );
           },
         );

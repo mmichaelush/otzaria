@@ -2,10 +2,13 @@
 // ההשוואה הייתה לרוחב החלון ולא לרוחב הקורא, ולכן בחלון של 820 עד 895 (ועם
 // עמודת כרטיסיות עד 1115) היא נפתחה כשכבה עם הצללה על הספר.
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:otzaria/core/input/input_modality.dart';
 import 'package:otzaria/core/windowing/window_fullscreen_cubit.dart';
 import 'package:otzaria/models/books.dart';
 import 'package:otzaria/search/models/search_configuration.dart';
@@ -18,6 +21,7 @@ import 'package:otzaria/tabs/bloc/tabs_event.dart';
 import 'package:otzaria/tabs/bloc/tabs_state.dart';
 import 'package:otzaria/tabs/models/pdf_tab.dart';
 import 'package:otzaria/tabs/models/text_tab.dart';
+import 'package:otzaria/utils/ui/reading_left_pane_policy.dart';
 
 import '../../test_helpers/memory_cache_provider.dart';
 
@@ -31,6 +35,7 @@ Future<bool> _opensPane(
   bool fullscreen = false,
   double sideInsets = 0,
   String searchText = 'ויצא',
+  PointerDeviceKind? pointer,
 }) async {
   tester.view
     ..physicalSize = window
@@ -57,14 +62,22 @@ Future<bool> _opensPane(
           ),
         ),
       ],
-      child: Builder(
-        builder: (value) {
-          context = value;
-          return const SizedBox.shrink();
-        },
+      child: InputModalityScope(
+        adaptTheme: true,
+        child: Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox.shrink();
+          },
+        ),
       ),
     ),
   );
+  if (pointer != null) {
+    final gesture = await tester.createGesture(kind: pointer);
+    await gesture.down(const Offset(20, 20));
+    await gesture.up();
+  }
   final tab = await openSearchResultInReader(
     context,
     resolvedBook: pdf
@@ -104,17 +117,82 @@ void main() {
     expect(await _opensPane(tester, const Size(1400, 900)), isTrue);
   });
 
-  testWidgets('עמודת ניווט מצומצמת (52): 873, גם בחלון נמוך באוטומטי', (
-    tester,
-  ) async {
-    expect(await _opensPane(tester, const Size(872, 412)), isFalse);
-    expect(await _opensPane(tester, const Size(873, 412)), isTrue);
+  // מצומצם בחלון צר מ-840: 225 לחלונית ולא 300 ([AppDensity.widthScaleOf]).
+  testWidgets('מצומצם: החלונית צרה יותר ונכנסת כבר מתחת ל-800', (tester) async {
+    // אוטומטי בחלון נמוך: עמודת ניווט של 52.
+    expect(await _opensPane(tester, const Size(797, 412)), isFalse);
+    expect(await _opensPane(tester, const Size(798, 412)), isTrue);
     await Settings.setValue(SettingsRepository.keyCompactMenuMode, true);
-    expect(await _opensPane(tester, const Size(872, 800)), isFalse);
-    expect(await _opensPane(tester, const Size(873, 800)), isTrue);
+    // נבחר: עמודת אייקונים, 40 במחשב ו-48 במגע.
+    expect(await _opensPane(tester, const Size(793, 800)), isFalse);
+    expect(await _opensPane(tester, const Size(794, 800)), isTrue);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    expect(await _opensPane(tester, const Size(785, 800)), isFalse);
+    expect(await _opensPane(tester, const Size(786, 800)), isTrue);
+    debugDefaultTargetPlatformOverride = null;
     await Settings.setValue(SettingsRepository.keyCompactMenuMode, false);
     expect(await _opensPane(tester, const Size(873, 412)), isFalse);
   });
+
+  // חלונית שהייתה לצד הטקסט עברה אל מעליו כשהחלון גדל מ-839 ל-840.
+  testWidgets('מצומצם: משנכנסה, היא נכנסת בכל חלון רחב יותר', (tester) async {
+    await Settings.setValue(SettingsRepository.keyCompactMenuMode, true);
+    await Settings.setValue(
+      SettingsRepository.keyReadingTabsPlacement,
+      SettingsRepository.readingTabsPlacementSide,
+    );
+    for (final (collapsed, paneWidth) in [
+      (true, 300.0),
+      (false, 300.0),
+      (true, 500.0),
+      (false, 500.0),
+    ]) {
+      await Settings.setValue(
+        SettingsRepository.keyReadingTabsColumnCollapsed,
+        collapsed,
+      );
+      await Settings.setValue('key-sidebar-width', paneWidth);
+      late BuildContext context;
+      await tester.pumpWidget(
+        Builder(
+          builder: (value) {
+            context = value;
+            return const SizedBox.shrink();
+          },
+        ),
+      );
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var fitted = false;
+      for (var width = 700.0; width <= 1400; width++) {
+        tester.view.physicalSize = Size(width, 800);
+        final fits = readingLeftPaneFitsSideBySide(
+          screenWidth: readingLayoutWidthOf(context),
+        );
+        expect(fits || !fitted, isTrue, reason: '$collapsed $paneWidth $width');
+        fitted = fits;
+      }
+      expect(fitted, isTrue);
+    }
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('נייד עם עכבר: עמודת האייקונים 40, והחלונית נפתחת בהתאם', (
+    tester,
+  ) async {
+    await Settings.setValue(SettingsRepository.keyCompactMenuMode, true);
+    const size = Size(786, 800);
+    expect(await _opensPane(tester, size), isFalse);
+    for (final (pointer, opens) in [
+      (PointerDeviceKind.mouse, true),
+      (PointerDeviceKind.touch, false),
+    ]) {
+      expect(
+        await _opensPane(tester, size, pointer: pointer),
+        opens,
+        reason: '$pointer',
+      );
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('עמודת כרטיסיות בצד נחסרת, ברוחב השמור או מכווצת', (
     tester,
