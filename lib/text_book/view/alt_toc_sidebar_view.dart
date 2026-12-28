@@ -1093,7 +1093,7 @@ class _AltTocSidebarViewState extends State<AltTocSidebarView>
                 child: NavTreeFocusGroup(
                   child: ListView.builder(
                     controller: _sidebarScrollController,
-                    padding: kNavTreeListPadding,
+                    padding: navTreeListPadding(context),
                     // +1 עבור הכותרת הראשית, שנגללת עם הרשימה.
                     itemCount: _usesStructureChips ? 2 : _structures.length + 1,
                     itemBuilder: (context, index) {
@@ -1147,7 +1147,7 @@ class _AltTocSidebarViewState extends State<AltTocSidebarView>
       child: ScrollablePositionedList.builder(
         itemScrollController: _searchScrollController,
         itemPositionsListener: _searchPositionsListener,
-        padding: kNavTreeListPadding,
+        padding: navTreeListPadding(context),
         itemCount: matches.length + 1,
         itemBuilder: (context, index) {
           if (index == 0) {
