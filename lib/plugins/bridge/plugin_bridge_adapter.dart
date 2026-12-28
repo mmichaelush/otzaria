@@ -209,6 +209,9 @@ import 'package:otzaria/plugins/services/plugin_highlight_reveal_service.dart';
 import 'package:otzaria/plugins/services/plugin_note_location.dart';
 import 'package:otzaria/plugins/models/plugin_text_normalization.dart';
 import 'package:otzaria/plugins/models/plugin_book_identity.dart';
+import 'package:otzaria/plugins/models/plugin_reader_selection.dart';
+import 'package:otzaria/plugins/services/plugin_selection_books.dart';
+import 'package:otzaria/data/book_identity.dart';
 import 'package:otzaria/plugins/declarative/services/declarative_library_book_access.dart';
 import 'package:otzaria/plugins/services/plugin_section_text_map_service.dart';
 import 'package:otzaria/plugins/services/plugin_text_occurrence_service.dart';
@@ -3185,6 +3188,52 @@ class PluginBridgeAdapter {
     _booksByIndexedPath = PluginSearchApi.booksByIndexedFilePath(library);
   }
 
+  /// הדגשה שנמסרה עם כותרת בלבד, עם מזהה הספר האישי או המצורף שלה: הספר
+  /// שהבחירה נמסרה ממנו, או היחיד בכותרת הזו. באחרת היא של ספר הספרייה.
+  Future<Map<String, dynamic>> _withHighlightBook(
+    Map<String, dynamic> args,
+  ) async {
+    final bookId = args['bookId'];
+    if (bookId is! String || args['bookUid'] != null) return args;
+    var uid = switch ((args['sectionIndex'], args['range'])) {
+      (final int section, final Map<Object?, Object?> range) =>
+        _selectionBookOf(bookId, section, range),
+      _ => null,
+    };
+    if (uid == null) {
+      final library = await DataRepository.instance.librarySnapshotForRefresh();
+      if (library == null) return args;
+      _ensureBookIndex(library);
+      final uids = {
+        for (final book in [
+          ...?_booksByTitle[bookId],
+          ...library.offTreeBooks.where((book) => book.title == bookId),
+        ])
+          if (book is! PdfBook) PluginBookIdentity.uidOf(book),
+      };
+      if (uids.length == 1 && !BookIdentity.isLibraryKey(uids.single)) {
+        uid = uids.single;
+      }
+    }
+    return uid == null ? args : {...args, 'bookUid': uid};
+  }
+
+  static String? _selectionBookOf(
+    String bookId,
+    int section,
+    Map<Object?, Object?> range,
+  ) {
+    try {
+      return PluginSelectionBooks.bookOf(
+        bookId,
+        section,
+        PluginTextRangeAnchor.fromJson(Map<String, dynamic>.from(range)),
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
   Future<Book?> _catalogBookByUid(String uid) async {
     final library = await DataRepository.instance.librarySnapshotForRefresh();
     if (library == null) return null;
@@ -4358,6 +4407,7 @@ class PluginBridgeAdapter {
         await _trackWhenStorageKeys(Map<String, dynamic>.from(patch));
         return true;
       case 'setHighlight':
+        args = await _withHighlightBook(args);
         if (args['range'] is Map && args['style'] is Map) {
           return _highlightRegistry
               .setHighlight(
@@ -4432,10 +4482,9 @@ class PluginBridgeAdapter {
           ownerInstanceId: instanceId,
           includeStale: true,
         );
-        final highlight = matches.cast<dynamic>().firstWhere(
-          (item) => item.highlightId == highlightId,
-          orElse: () => null,
-        );
+        final highlight = matches
+            .where((item) => item.highlightId == highlightId)
+            .firstOrNull;
         if (highlight == null) {
           throw const PluginHighlightException(
             'error.highlight_not_found',
@@ -4443,14 +4492,14 @@ class PluginBridgeAdapter {
           );
         }
         final allBooks = (await DataRepository.instance.library).getAllBooks();
-        final highlightUid = highlight.bookUid as String?;
-        final book = allBooks.cast<dynamic>().firstWhere((item) {
-          if (item == null) return false;
-          if (highlightUid != null && highlightUid.isNotEmpty) {
-            return PluginBookIdentity.uidOf(item as Book) == highlightUid;
-          }
-          return item.title == highlight.bookId;
-        }, orElse: () => null);
+        final book = allBooks
+            .where(
+              (book) => highlight.belongsTo(
+                bookId: book.title,
+                uid: PluginBookIdentity.uidOf(book),
+              ),
+            )
+            .firstOrNull;
         if (book == null) return false;
         _windowDependencies.bookOpenCoordinator.openBook(
           book,
@@ -5678,8 +5727,12 @@ class PluginBridgeAdapter {
             occurrenceIndex: anchor?.occurrence,
             requireWordAnchor: anchor != null,
           );
-        } on ArgumentError {
-          throw Exception('error.not_found: text was not found in the line');
+        } on ArgumentError catch (error) {
+          throw Exception(
+            error is RangeError || error.name == 'lineNumber'
+                ? 'error.invalid_params: lineNumber is outside the book'
+                : 'error.not_found: text was not found in the line',
+          );
         }
         return args['returnNote'] == true ? pluginNoteJson(note) : true;
       case 'setLocation':

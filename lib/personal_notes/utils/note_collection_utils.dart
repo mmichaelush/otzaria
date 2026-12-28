@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import 'package:otzaria/core/messages/notes_messages.dart';
 import 'package:otzaria/personal_notes/models/personal_note.dart';
 
 /// הערות ממוקמות וחסרות-מיקום, כל קבוצה כבר ממוינת.
@@ -23,6 +24,14 @@ PersonalNotesPartition partitionAndSortPersonalNotes(List<PersonalNote> notes) {
     ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
   return (located: located, missing: missing);
 }
+
+/// למה הערה חסרת מיקום אינה מוצגת בספר.
+String notePlaceProblem(PersonalNote note) => switch (note.withheld) {
+  null => NotesMessages.notePlaceNotFound,
+  NoteWithheld.sharedBookKey => NotesMessages.notePlaceSharedKey,
+  NoteWithheld.bookUnavailable => NotesMessages.notePlaceBookUnavailable,
+  NoteWithheld.loadFailed => NotesMessages.notePlaceLoadFailed,
+};
 
 /// מטמון לפי זהות הרשימה האחרונה, עבור קורא אחד.
 class PersonalNotesLineIndex {

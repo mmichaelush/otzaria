@@ -8216,6 +8216,7 @@ Otzaria.on('contextMenu.colorClicked', async (data) => {
     if (!target.sourceRange) continue;
     await Otzaria.call('reader.setHighlight', {
       bookId: target.bookId,
+      bookUid: data.selection.bookUid,
       sectionIndex: target.sectionIndex,
       range: target.sourceRange,
       style: { backgroundColor: '#FFEB3B' }
@@ -8611,6 +8612,10 @@ await Otzaria.call('reader.setHighlight', {
 // HighlightRecord
 ```
 
+`bookUid` מומלץ, ונשמר עם ההדגשה. בלעדיו ההדגשה מוצגת בספר הספרייה שזו כותרתו.
+בספר אישי או מצורף היא מוצגת רק כשה־Host יודע שאליו התכוונו: הבחירה נמסרה ממנו,
+או שאין בספרייה ספר טקסט אחר בכותרת הזו.
+
 הצבעים חייבים להיות `#RRGGBB` או `#RRGGBBAA`. ההדגשה ממופה מחדש אל הטקסט המוצג לאחר שינויי ניקוד, טעמים והחלפות תצוגה. ההדגשות אינן נשמרות בדיסק: התוסף אחראי להתמדה ולהקמה מחדש לאחר `plugin.boot`.
 
 **צבע האותיות בהדגשה.** כשההדגשה צובעת רקע (`markerMode: "text-background"`, ברירת המחדל) ואין `foregroundColor`, אוצריא בוחרת לאותיות כהה (`#1F1F1F`) או לבן לפי בהירות `backgroundColor`, כך שהן קריאות בכל ערכה, כולל כהה. רקע שקוף מאוד (`opacity` נמוך) נשאר בצבע הערכה, כי הקריאות תלויה ברקע הקריאה. מומלץ בכל זאת לקבוע `foregroundColor` כשהצבע חשוב לכם; הוא תמיד גובר על החישוב. הדגשה במצב `box`, `underline` ו-`line-marker` לא נוגעת בצבע האותיות (חוץ מהדגשה חשופה, שמצוירת ברקע אטום בכל מצב).
@@ -8648,7 +8653,7 @@ const { data: updated } = await Otzaria.call('reader.updateHighlight', {
 העוגנים שבהדגשות הם עוגני מקור, עם הטקסט השמור — שמות הקודש אינם מסוננים בהם
 (ראו [מה נשאר כפי שנשמר](#מה-נשאר-כפי-שנשמר)); הציגו למשתמש טקסט מסונן ממקור אחר.
 
-ברירת המחדל מחזירה רק רשומות `active`. כאשר נוסח המקור משתנה, ה־Host מנסה לעגן מחדש לפי hash ו־offset, הטקסט המדויק, ההקשר לפני ואחרי, טקסט מנורמל ולבסוף occurrence index. התאמה עמומה מסומנת `stale`, והיעדר התאמה מסומן `failed_to_anchor`; שני המצבים אינם מצוירים. השתמשו ב־`includeStale: true` כדי לקבל גם אותם ולשמור או לתקן אותם בצד התוסף.
+ברירת המחדל מחזירה רק רשומות `active`. כאשר נוסח המקור משתנה, ה־Host מעגן מחדש לפי הטקסט וההקשר לפני ואחרי, גם כשהניקוד או הפיסוק השתנו, ותמיד מהעוגן שהתוסף שמר. offset או occurrence index לבדם אינם מספיקים כשהנוסח השתנה. מילה שלמה שהודגשה אינה מעוגנת לאותן אותיות בתוך מילה ארוכה יותר. התאמה עמומה, או הקשר שהשתנה, מסומנים `stale`, והיעדר התאמה מסומן `failed_to_anchor`; שני המצבים אינם מצוירים. השתמשו ב־`includeStale: true` כדי לקבל גם אותם ולשמור או לתקן אותם בצד התוסף.
 
 ```javascript
 const { data } = await Otzaria.call('reader.getHighlights', {

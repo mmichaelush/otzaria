@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:otzaria/core/app_paths.dart';
 import 'package:otzaria/data/sqlite/sqlite3_api.dart';
+import 'package:otzaria/personal_notes/models/notes_book_text.dart';
 import 'package:otzaria/personal_notes/models/personal_note.dart';
 import 'package:otzaria/personal_notes/services/personal_notes_import_export_service.dart';
 import 'package:otzaria/personal_notes/services/personal_notes_service.dart';
@@ -154,10 +155,10 @@ void main() {
         await database.insertNote(original);
         final revision = database.revision.value;
         final contentStarted = Completer<void>();
-        final content = Completer<String>();
+        final content = Completer<NotesBookText>();
         final loading = PersonalNotesService(database: database).loadNotes(
           bookId: bookId,
-          loadBookContent: () {
+          loadBook: () {
             contentStarted.complete();
             return content.future;
           },
@@ -175,10 +176,10 @@ void main() {
             // הייבוא כבר שמר את הראשונה, ועדיין לא פרסם את הודעת האצווה.
             expect(database.revision.value, revision);
             expect(await database.getNote('first'), incoming);
-            content.complete('מקור');
+            content.complete(const NotesBookText('מקור'));
             final loaded = await loading;
-            expect(loaded, [incoming]);
-            expect(await database.getNote('first'), incoming);
+            expect(loaded.single.withoutEvidence(), incoming);
+            expect(await database.getNote('first'), loaded.single);
           }),
         );
         final file = File('${root.path}/concurrent-import.json');
@@ -198,7 +199,9 @@ void main() {
         );
 
         expectCounts(summary, updated: 1, inserted: 1);
-        expect(await database.getNote('first'), incoming);
+        final first = await database.getNote('first');
+        expect(first?.withoutEvidence(), incoming);
+        expect(first?.evidence, isNotNull);
         expect(
           await database.getNote('second'),
           incoming.copyWith(id: 'second'),
