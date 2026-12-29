@@ -317,7 +317,10 @@ class _ItemsListViewState extends State<ItemsListView> {
         itemScrollController: _itemScrollController,
         itemPositionsListener: _itemPositionsListener,
         shrinkWrap: widget.shrinkWrap,
-        padding: const EdgeInsets.all(AppTokens.spaceSM),
+        padding: EdgeInsets.symmetric(
+          horizontal: AppTokens.spaceSM,
+          vertical: AppDensity.of(context).spacing(AppTokens.spaceSM),
+        ),
         itemCount: rows.length,
         itemBuilder: (context, index) {
           final row = rows[index];

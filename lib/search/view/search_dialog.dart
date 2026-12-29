@@ -9,6 +9,7 @@ import 'package:otzaria/core/windowing/device_chrome.dart';
 import 'package:otzaria/bookmarks/models/bookmark.dart';
 import 'package:otzaria/bookmarks/models/semantic_search_history.dart';
 import 'package:otzaria/theme/app_shadows.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_surfaces.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 import 'package:flutter/services.dart';
@@ -694,7 +695,7 @@ class _SearchDialogState extends State<SearchDialog> {
       child: Wrap(
         alignment: WrapAlignment.center,
         spacing: AppTokens.spaceSM,
-        runSpacing: 4,
+        runSpacing: AppDensity.of(context).spacing(AppTokens.spaceXS),
         children: [
           for (final key in keys) _buildExactOption(key, disabledOptionIds),
           ...trailing,
@@ -2205,7 +2206,7 @@ class _SearchDialogState extends State<SearchDialog> {
   Widget _optionsCard({required Widget child}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: AppDensity.of(context).cardPadding,
       decoration: BoxDecoration(
         color: AppSurfaces.card(context),
         borderRadius: AppTokens.borderRadiusAll,
@@ -2294,13 +2295,14 @@ class _SearchDialogState extends State<SearchDialog> {
           availability!,
           debug: widget.semanticDebugPreview,
         );
+    final density = AppDensity.of(context);
     return Padding(
       key: _panelTopKey,
-      padding: const EdgeInsets.fromLTRB(
-        AppTokens.spaceMD,
-        AppTokens.spaceSM,
-        AppTokens.spaceMD,
-        AppTokens.spaceXS,
+      padding: EdgeInsets.fromLTRB(
+        density.panelPadding,
+        density.spacing(AppTokens.spaceSM),
+        density.panelPadding,
+        density.spacing(AppTokens.spaceXS),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2309,7 +2311,7 @@ class _SearchDialogState extends State<SearchDialog> {
           if (_editedSemanticTab?.lockedBookFacet == null)
             _buildModeSelector(context, state, availability),
           if (canType) ...[
-            const SizedBox(height: AppTokens.spaceSMD),
+            SizedBox(height: density.spacing(AppTokens.spaceSMD)),
             if (semanticActive)
               _buildSemanticQueryField()
             else
@@ -2331,7 +2333,7 @@ class _SearchDialogState extends State<SearchDialog> {
     if (semanticActive) {
       return [
         _buildModeHint(_ModeChoice.semantic),
-        const SizedBox(height: AppTokens.spaceSM),
+        SizedBox(height: AppDensity.of(context).spacing(AppTokens.spaceSM)),
         _buildSemanticNotices(availability!),
         if (SemanticModeNotices.canSearch(
           availability,
@@ -2621,9 +2623,9 @@ class _SearchDialogState extends State<SearchDialog> {
         showsEditor: expanded,
         leading: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.spaceSMD,
-              vertical: AppTokens.spaceSM,
+            padding: EdgeInsets.symmetric(
+              horizontal: AppDensity.of(context).spacing(AppTokens.spaceSMD),
+              vertical: AppDensity.of(context).spacing(AppTokens.spaceSM),
             ),
             child: RtlTextField(
               key: const ValueKey('search-exclusion-field'),
@@ -2806,11 +2808,12 @@ class _SearchDialogState extends State<SearchDialog> {
       availability,
       semanticActive: semanticActive,
     );
-    const bodyPadding = EdgeInsets.fromLTRB(
-      AppTokens.spaceMD,
-      AppTokens.spaceXS,
-      AppTokens.spaceMD,
-      AppTokens.spaceMD,
+    final density = AppDensity.of(context);
+    final bodyPadding = EdgeInsets.fromLTRB(
+      density.panelPadding,
+      density.spacing(AppTokens.spaceXS),
+      density.panelPadding,
+      density.panelPadding,
     );
     return LayoutBuilder(
       builder: (context, constraints) {

@@ -7,10 +7,14 @@ import 'package:otzaria/library/view/library_items.dart';
 import 'package:otzaria/models/books.dart';
 import 'package:otzaria/settings/l10n/settings_text.dart';
 import 'package:otzaria/theme/theme_exports.dart';
+import 'package:otzaria/widgets/lists/nav_tree_tile.dart';
 import 'package:otzaria/widgets/misc/expanding_chevron.dart';
 
 /// ההזחה של כל רמה בעץ.
 const double _kLevelIndent = 18;
+
+/// הגובה של לחצן המידע ושל התפריט שבקצה השורה.
+const double _kEdgeControlSize = 28;
 
 /// שורה בחלונית הספרייה: סמל, שם, שורות פירוט ופקדים בקצה.
 class LibraryRow extends StatelessWidget {
@@ -49,6 +53,12 @@ class LibraryRow extends StatelessWidget {
     final cs = theme.colorScheme;
     final isTopCategory = isExpanded != null && level == 0;
     final markedBorder = isMarked ? AppSurfaces.selectedBorder(context) : null;
+    final density = AppDensity.of(context);
+    // במגע הגובה נשאר כמו ברגיל: השורה (44) נמוכה מיעד מגע מלא גם בו.
+    final vertical = AppDensity.minTapTarget(context) < kMinInteractiveDimension
+        ? density.treeRowVerticalPadding
+        : AppTokens.spaceSM;
+    final iconBox = NavTreeTile.iconBoxSizeOf(context);
     return Semantics(
       selected: isMarked,
       expanded: isExpanded,
@@ -67,16 +77,19 @@ class LibraryRow extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
-              AppTokens.spaceMD + level * _kLevelIndent,
-              AppTokens.spaceSM,
-              AppTokens.spaceSM,
-              AppTokens.spaceSM,
+              density.panelPadding + level * _kLevelIndent,
+              vertical,
+              density.spacing(AppTokens.spaceSM),
+              vertical,
             ),
             child: Row(
               children: [
+                // תיקייה בלי לחצן מידע נמוכה מספר; במצומצם כל השורות שוות.
+                if (density.isCompact)
+                  const SizedBox(height: _kEdgeControlSize),
                 Container(
-                  width: 26,
-                  height: 26,
+                  width: iconBox,
+                  height: iconBox,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: isMarked

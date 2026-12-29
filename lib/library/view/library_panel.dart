@@ -817,16 +817,15 @@ class _LibraryPanelState extends State<LibraryPanel> {
   }
 
   Widget _buildBody(TourTargetKeys tourKeys) {
+    final density = AppDensity.of(context);
     return LayoutBuilder(
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppTokens.spaceMD,
-              AppTokens.spaceSM,
-              AppTokens.spaceMD,
-              AppTokens.spaceSM,
+            padding: EdgeInsets.symmetric(
+              horizontal: density.panelPadding,
+              vertical: density.spacing(AppTokens.spaceSM),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1014,7 +1013,9 @@ class _LibraryPanelState extends State<LibraryPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppTokens.spaceMD),
+          padding: EdgeInsets.symmetric(
+            horizontal: AppDensity.of(context).panelPadding,
+          ),
           child: LibraryResultFilters(
             state: state,
             resultCount: rows.length,
@@ -1103,9 +1104,9 @@ class _LibraryPanelState extends State<LibraryPanel> {
       itemPositionsListener: _listPositions,
       initialScrollIndex: initialIndex.clamp(0, itemCount - 1),
       initialAlignment: initialIndex < itemCount ? initialAlignment : 0,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTokens.spaceMD,
-        vertical: AppTokens.spaceXS,
+      padding: EdgeInsets.symmetric(
+        horizontal: AppDensity.of(context).panelPadding,
+        vertical: AppDensity.of(context).spacing(AppTokens.spaceXS),
       ),
       itemCount: itemCount,
       itemBuilder: (context, index) => ValueListenableBuilder(
@@ -1202,7 +1203,9 @@ class _RowCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = AppTokens.borderRadiusAll;
     return Padding(
-      padding: EdgeInsets.only(bottom: isEnd ? AppTokens.spaceXS : 0),
+      padding: EdgeInsets.only(
+        bottom: isEnd ? AppDensity.of(context).spacing(AppTokens.spaceXS) : 0,
+      ),
       child: Material(
         color: AppSurfaces.card(context),
         clipBehavior: isStart || isEnd ? Clip.antiAlias : Clip.none,
@@ -1264,7 +1267,9 @@ class _LibrarySettingsSection extends StatelessWidget {
     // תוכן של מסך ההגדרות: הכיווניות לפי שפת ההגדרות.
     textDirection: SettingsTextScope.languageOf(context).textDirection,
     child: SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: AppTokens.spaceMD),
+      padding: EdgeInsets.symmetric(
+        horizontal: AppDensity.of(context).panelPadding,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
