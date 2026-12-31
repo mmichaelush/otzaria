@@ -9,6 +9,7 @@ import 'package:otzaria/core/windowing/device_chrome.dart';
 import 'package:otzaria/bookmarks/models/bookmark.dart';
 import 'package:otzaria/bookmarks/models/semantic_search_history.dart';
 import 'package:otzaria/theme/app_shadows.dart';
+import 'package:otzaria/theme/app_density.dart';
 import 'package:otzaria/theme/app_surfaces.dart';
 import 'package:otzaria/theme/app_tokens.dart';
 import 'package:flutter/services.dart';
@@ -246,7 +247,7 @@ class _SearchDialogState extends State<SearchDialog> {
   bool _scopeMenuOpen = false;
   final _panelStackKey = GlobalKey();
 
-  /// מקום שורת "ספרים" בחלונית כשהרשימה שלה נפתחה.
+  /// מקום שורת "ספרים" בחלונית, כל עוד הרשימה שלה פתוחה.
   Rect _scopeRowRect = Rect.zero;
   final FocusNode _scopeRowFocus = FocusNode(debugLabel: 'search-scope-row');
 
@@ -697,7 +698,7 @@ class _SearchDialogState extends State<SearchDialog> {
       child: Wrap(
         alignment: WrapAlignment.center,
         spacing: AppTokens.spaceSM,
-        runSpacing: 4,
+        runSpacing: AppDensity.of(context).spacing(AppTokens.spaceXS),
         children: [
           for (final key in keys) _buildExactOption(key, disabledOptionIds),
           ...trailing,
@@ -2208,7 +2209,7 @@ class _SearchDialogState extends State<SearchDialog> {
   Widget _optionsCard({required Widget child}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: AppDensity.of(context).cardPadding,
       decoration: BoxDecoration(
         color: AppSurfaces.card(context),
         borderRadius: AppTokens.borderRadiusAll,
@@ -2297,13 +2298,14 @@ class _SearchDialogState extends State<SearchDialog> {
           availability!,
           debug: widget.semanticDebugPreview,
         );
+    final density = AppDensity.of(context);
     return Padding(
       key: _panelTopKey,
-      padding: const EdgeInsets.fromLTRB(
-        AppTokens.spaceMD,
-        AppTokens.spaceSM,
-        AppTokens.spaceMD,
-        AppTokens.spaceXS,
+      padding: EdgeInsets.fromLTRB(
+        density.panelPadding,
+        density.spacing(AppTokens.spaceSM),
+        density.panelPadding,
+        density.spacing(AppTokens.spaceXS),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2312,7 +2314,7 @@ class _SearchDialogState extends State<SearchDialog> {
           if (_editedSemanticTab?.lockedBookFacet == null)
             _buildModeSelector(context, state, availability),
           if (canType) ...[
-            const SizedBox(height: AppTokens.spaceSMD),
+            SizedBox(height: density.spacing(AppTokens.spaceSMD)),
             if (semanticActive)
               _buildSemanticQueryField()
             else
@@ -2334,7 +2336,7 @@ class _SearchDialogState extends State<SearchDialog> {
     if (semanticActive) {
       return [
         _buildModeHint(_ModeChoice.semantic),
-        const SizedBox(height: AppTokens.spaceSM),
+        SizedBox(height: AppDensity.of(context).spacing(AppTokens.spaceSM)),
         _buildSemanticNotices(availability!),
         if (SemanticModeNotices.canSearch(
           availability,
@@ -2448,12 +2450,26 @@ class _SearchDialogState extends State<SearchDialog> {
   void _openScopeMenu() {
     _historyMenuController.close();
     _defaultsMenuController.close();
+    _scopeRowRect = _measureScopeRow();
+    setState(() => _scopeMenuOpen = true);
+  }
+
+  Rect _measureScopeRow() {
     final row = _scopeRowFocus.context!.findRenderObject()! as RenderBox;
-    _scopeRowRect = MatrixUtils.transformRect(
+    return MatrixUtils.transformRect(
       row.getTransformTo(_panelStackKey.currentContext!.findRenderObject()),
       Offset.zero & row.size,
     );
-    setState(() => _scopeMenuOpen = true);
+  }
+
+  /// הרשימה הפתוחה עוברת עם השורה כשהצפיפות או גודל החלונית משתנים.
+  void _followScopeRow() {
+    if (!_scopeMenuOpen) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scopeMenuOpen || _scopeRowFocus.context == null) return;
+      final rect = _measureScopeRow();
+      if (rect != _scopeRowRect) setState(() => _scopeRowRect = rect);
+    });
   }
 
   void _closeScopeMenu() {
@@ -2624,9 +2640,9 @@ class _SearchDialogState extends State<SearchDialog> {
         showsEditor: expanded,
         leading: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.spaceSMD,
-              vertical: AppTokens.spaceSM,
+            padding: EdgeInsets.symmetric(
+              horizontal: AppDensity.of(context).spacing(AppTokens.spaceSMD),
+              vertical: AppDensity.of(context).spacing(AppTokens.spaceSM),
             ),
             child: RtlTextField(
               key: const ValueKey('search-exclusion-field'),
@@ -2809,14 +2825,16 @@ class _SearchDialogState extends State<SearchDialog> {
       availability,
       semanticActive: semanticActive,
     );
-    const bodyPadding = EdgeInsets.fromLTRB(
-      AppTokens.spaceMD,
-      AppTokens.spaceXS,
-      AppTokens.spaceMD,
-      AppTokens.spaceMD,
+    final density = AppDensity.of(context);
+    final bodyPadding = EdgeInsets.fromLTRB(
+      density.panelPadding,
+      density.spacing(AppTokens.spaceXS),
+      density.panelPadding,
+      density.panelPadding,
     );
     return LayoutBuilder(
       builder: (context, constraints) {
+        _followScopeRow();
         final pinned = constraints.maxHeight >= _minPinnedQueryHeight;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

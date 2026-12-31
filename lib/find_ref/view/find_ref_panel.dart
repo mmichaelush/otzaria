@@ -135,6 +135,14 @@ class _FindRefPanelState extends State<FindRefPanel> {
   /// מתחת לגובה זה שורת ההסבר והתחתית נסגרות לטובת התוצאות (DD-15).
   static const double _shortBelowHeight = 470;
 
+  /// צפיפות שורת תוצאה במצומצם, נמוכה מ-[VisualDensity.compact] שברגיל: ב-8
+  /// בדסקטופ, ובמגע ב-4, כדי ששורה בלי תת-כותרת לא תרד מתחת ל-48 (§2.5.6).
+  static VisualDensity _compactResultTileDensity(BuildContext context) =>
+      VisualDensity(
+        horizontal: -2,
+        vertical: AppDensity.minTapTarget(context) > 40 ? -3 : -4,
+      );
+
   /// מאגר הפוקוס של החלון; נשמר כאן כי ב-dispose אסור לחפש ב-context.
   late final FocusRepository _focus;
   late final FindRefBloc _findRefBloc;
@@ -725,21 +733,22 @@ class _FindRefPanelState extends State<FindRefPanel> {
         if (checked.isEmpty) return const SizedBox.shrink();
         final cs = Theme.of(context).colorScheme;
         final count = checked.length;
+        final density = AppDensity.of(context);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppTokens.spaceSMD,
+          padding: EdgeInsets.fromLTRB(
+            density.spacing(AppTokens.spaceSMD),
             0,
-            AppTokens.spaceSMD,
-            AppTokens.spaceSM,
+            density.spacing(AppTokens.spaceSMD),
+            density.spacing(AppTokens.spaceSM),
           ),
           child: Material(
             color: AppSurfaces.selectedRow(cs),
             elevation: AppTokens.elevation2,
             borderRadius: AppTokens.borderRadiusAll,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.spaceSMD,
-                vertical: AppTokens.spaceSM,
+              padding: EdgeInsets.symmetric(
+                horizontal: density.spacing(AppTokens.spaceSMD),
+                vertical: density.spacing(AppTokens.spaceSM),
               ),
               child: Row(
                 children: [
@@ -1297,7 +1306,7 @@ class _FindRefPanelState extends State<FindRefPanel> {
           onApplied: _dispatchSearch,
         ),
         if (isSearching || totalCount > 0) ...[
-          const SizedBox(height: AppTokens.spaceSM),
+          SizedBox(height: AppDensity.of(context).spacing(AppTokens.spaceSM)),
           Row(
             children: [
               if (isSearching) ...[
@@ -1605,7 +1614,7 @@ class _FindRefPanelState extends State<FindRefPanel> {
             horizontalPadding,
             0,
             horizontalPadding,
-            8,
+            AppDensity.of(context).spacing(AppTokens.spaceSM),
           ),
           itemCount: refs.length + externalRefs.length,
           itemBuilder: (context, index) => ListenableBuilder(
@@ -1695,10 +1704,11 @@ class _FindRefPanelState extends State<FindRefPanel> {
     final highlighted = isSelected || isChecked;
     final openTab = _openTabShowing(ref);
 
+    final density = AppDensity.of(context);
     // Material (ולא Container צבוע) כדי שהצבע והריפל של ה-ListTile ייראו —
     // ListTile מצייר אותם על ה-Material הקרוב, ורקע שמעליו מסתיר אותם.
     final tile = Padding(
-      padding: const EdgeInsets.only(bottom: AppTokens.spaceXS),
+      padding: EdgeInsets.only(bottom: density.spacing(AppTokens.spaceXS)),
       child: Material(
         color: highlighted
             ? AppSurfaces.selectedRow(colorScheme)
@@ -1719,8 +1729,15 @@ class _FindRefPanelState extends State<FindRefPanel> {
           hoverColor: showButton || openTab != null || hasOtherEdition
               ? Colors.transparent
               : null,
-          visualDensity: VisualDensity.compact,
-          contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 4),
+          visualDensity: density.isCompact
+              ? _compactResultTileDensity(context)
+              : VisualDensity.compact,
+          contentPadding: EdgeInsetsDirectional.fromSTEB(
+            density.spacing(AppTokens.spaceSMD),
+            density.spacing(AppTokens.spaceXS),
+            density.spacing(AppTokens.spaceSM),
+            density.spacing(AppTokens.spaceXS),
+          ),
           leading: Container(
             width: 36,
             height: 36,
@@ -1872,7 +1889,9 @@ class _FindRefPanelState extends State<FindRefPanel> {
     required bool selected,
     required bool interactive,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: AppTokens.spaceSM),
+    padding: EdgeInsets.only(
+      bottom: AppDensity.of(context).spacing(AppTokens.spaceSM),
+    ),
     child: Material(
       color: selected
           ? AppSurfaces.selectedRow(Theme.of(context).colorScheme)
@@ -1970,6 +1989,7 @@ class _FindRefPanelState extends State<FindRefPanel> {
   /// דוגמאות מתחלפות.
   Widget _buildIdleState() {
     final colorScheme = Theme.of(context).colorScheme;
+    final density = AppDensity.of(context);
     return ScrollEdgeShadow(
       child: CenteredScrollableState(
         padding: const EdgeInsets.symmetric(
@@ -1991,14 +2011,14 @@ class _FindRefPanelState extends State<FindRefPanel> {
                 color: colorScheme.onSecondaryContainer,
               ),
             ),
-            const SizedBox(height: AppTokens.spaceSMD),
+            SizedBox(height: density.spacing(AppTokens.spaceSMD)),
             Text(
               context.settingsText('איתור מקור מדויק'),
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: colorScheme.onSurface,
               ),
             ),
-            const SizedBox(height: AppTokens.spaceSM),
+            SizedBox(height: density.spacing(AppTokens.spaceSM)),
             Text(
               context.settingsText(
                 'הקלד שם ספר ומיקום בתוכו. ראשי תיבות נתמכים, וגם קישור ישיר '
@@ -2009,9 +2029,9 @@ class _FindRefPanelState extends State<FindRefPanel> {
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: AppTokens.spaceMD),
+            SizedBox(height: density.spacing(AppTokens.spaceMD)),
             _buildSuggestionsLabel(colorScheme),
-            const SizedBox(height: AppTokens.spaceSM),
+            SizedBox(height: density.spacing(AppTokens.spaceSM)),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -2187,6 +2207,7 @@ class _FindRefPanelState extends State<FindRefPanel> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final height = constraints.maxHeight;
+          final density = AppDensity.of(context);
           final isShort = height < _shortBelowHeight;
           return SidePanelFrame(
             surfaceKey: TourTargetKeys.of(context).findRefPanel,
@@ -2207,11 +2228,9 @@ class _FindRefPanelState extends State<FindRefPanel> {
                       maxHeight: math.min(height * 0.5, body.maxHeight),
                     ),
                     child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        AppTokens.spaceMD,
-                        AppTokens.spaceSM,
-                        AppTokens.spaceMD,
-                        AppTokens.spaceSM,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: density.panelPadding,
+                        vertical: density.spacing(AppTokens.spaceSM),
                       ),
                       child: BlocBuilder<FindRefBloc, FindRefState>(
                         builder: (context, state) => _buildQueryArea(state),
@@ -2222,7 +2241,7 @@ class _FindRefPanelState extends State<FindRefPanel> {
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: _buildResultsArea(AppTokens.spaceMD),
+                          child: _buildResultsArea(density.panelPadding),
                         ),
                         PositionedDirectional(
                           end: AppTokens.spaceSM,
